@@ -9,6 +9,7 @@ import io.github.haruday0.envocab.ui.screens.computeCardStartNo
 import io.github.haruday0.envocab.ui.screens.filterCardItems
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.LocalDate
 
 /**
  * Example local unit test, which will execute on the development machine (host).
@@ -109,6 +110,8 @@ class ExampleUnitTest {
         val config = DataManager.CardConfig()
         assertEquals("1", config.startNoText)
         assertEquals("20", config.endNoText)
+        assertEquals(true, config.isAudioEnabled)
+        assertEquals(false, config.copy(isAudioEnabled = false).isAudioEnabled)
     }
 
     @Test
@@ -159,5 +162,42 @@ class ExampleUnitTest {
             count = 10,
         )
         assertEquals(setOf(40, 50), shuffledSession.map { it.no }.toSet())
+    }
+
+    @Test
+    fun calculateCardReviewStats_mondayStartAndMonthBoundary() {
+        // 2026-11-18 は水曜日。今週の月曜日は 2026-11-16
+        val today = LocalDate.of(2026, 11, 18)
+        val dailyCounts = mapOf(
+            "2026-10-31" to 10, // 先月（累計のみ）
+            "2026-11-01" to 5,  // 今月・先々週
+            "2026-11-15" to 7,  // 先週日曜（今月・累計に入るが今週には入らない）
+            "2026-11-16" to 3,  // 今週月曜
+            "2026-11-18" to 4,  // 今日（水曜）
+        )
+
+        val stats = DataManager.calculateCardReviewStats(dailyCounts, today)
+        assertEquals(4, stats.today)
+        assertEquals(7, stats.thisWeek)   // 3 + 4
+        assertEquals(19, stats.thisMonth) // 5 + 7 + 3 + 4
+        assertEquals(29, stats.total)     // 10 + 5 + 7 + 3 + 4
+    }
+
+    @Test
+    fun calculateCardReviewStats_weekCrossingMonthStart() {
+        // 2026-12-02 は水曜日。今週の月曜日は 2026-11-30（前月を含む週）
+        val today = LocalDate.of(2026, 12, 2)
+        val dailyCounts = mapOf(
+            "2026-11-29" to 8, // 前週日曜（累計のみ）
+            "2026-11-30" to 6, // 今週月曜（今週と累計に入るが今月には入らない）
+            "2026-12-01" to 2, // 今週火曜・今月
+            "2026-12-02" to 5, // 今日
+        )
+
+        val stats = DataManager.calculateCardReviewStats(dailyCounts, today)
+        assertEquals(5, stats.today)
+        assertEquals(13, stats.thisWeek) // 6 + 2 + 5
+        assertEquals(7, stats.thisMonth) // 2 + 5
+        assertEquals(21, stats.total)    // 8 + 6 + 2 + 5
     }
 }

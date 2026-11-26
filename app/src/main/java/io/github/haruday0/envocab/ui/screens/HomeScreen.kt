@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.StrokeCap
+import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import androidx.compose.ui.Alignment
@@ -55,6 +56,7 @@ import io.github.haruday0.envocab.ui.theme.ThemePreviews
 fun HomeScreen(
     activeBook: VocabBook?,
     currentItems: List<VocabItem>,
+    reviewStats: DataManager.CardReviewStats = DataManager.CardReviewStats(),
     onStartCard: () -> Unit,
     onNavigateToSettings: () -> Unit,
 ) {
@@ -315,6 +317,59 @@ fun HomeScreen(
                     }
                 }
 
+                // 学習回数（2x2 グリッド）
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = cardContainerColor(),
+                    ),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = "カードを回した回数",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ReviewStatTile(
+                                label = "今日",
+                                count = reviewStats.today,
+                                highlight = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            ReviewStatTile(
+                                label = "今週",
+                                count = reviewStats.thisWeek,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ReviewStatTile(
+                                label = "今月",
+                                count = reviewStats.thisMonth,
+                                modifier = Modifier.weight(1f),
+                            )
+                            ReviewStatTile(
+                                label = "累計",
+                                count = reviewStats.total,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+
                 if (currentItems.isNotEmpty()) {
                     Button(
                         onClick = onStartCard,
@@ -360,6 +415,53 @@ fun HomeScreen(
     }
 }
 
+@Composable
+private fun ReviewStatTile(
+    label: String,
+    count: Int,
+    modifier: Modifier = Modifier,
+    highlight: Boolean = false,
+) {
+    val formattedCount = NumberFormat.getIntegerInstance().format(count)
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = screenBackgroundColor(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp, horizontal = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = formattedCount,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.width(2.dp))
+                Text(
+                    text = "回",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 2.dp),
+                )
+            }
+        }
+    }
+}
+
 @ThemePreviews
 @Composable
 fun HomeScreenPreview() {
@@ -378,6 +480,12 @@ fun HomeScreenPreview() {
                     currentItems = listOf(
                         VocabItem(id = "1", bookId = "1", no = 1, word = "apple", meaning = "りんご", isMastered = true),
                         VocabItem(id = "2", bookId = "1", no = 2, word = "banana", meaning = "バナナ", isMastered = false),
+                    ),
+                    reviewStats = DataManager.CardReviewStats(
+                        today = 24,
+                        thisWeek = 96,
+                        thisMonth = 320,
+                        total = 1280,
                     ),
                     onStartCard = {},
                     onNavigateToSettings = {},

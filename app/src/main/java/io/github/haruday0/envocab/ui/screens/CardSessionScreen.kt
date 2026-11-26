@@ -30,6 +30,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -144,6 +146,8 @@ internal fun buildCardSessionItems(
 fun CardSetupScreen(
     activeBook: VocabBook?,
     items: List<VocabItem>,
+    isAudioEnabled: Boolean = true,
+    onAudioEnabledChange: (Boolean) -> Unit = {},
     onStartSession: (List<VocabItem>) -> Unit,
     onNavigateToSettings: () -> Unit
 ) {
@@ -225,7 +229,8 @@ fun CardSetupScreen(
         selectedPreset,
         customCountText,
         startNoText,
-        endNoText
+        endNoText,
+        isAudioEnabled
     ) {
         val countStr = if (isCustomCount) customCountText else (selectedPreset?.toString() ?: "20")
         val safeStart = startNoText.ifBlank { "1" }
@@ -239,7 +244,8 @@ fun CardSetupScreen(
                 questionCountText = countStr,
                 isCustomCount = isCustomCount,
                 startNoText = safeStart,
-                endNoText = endNoText.ifBlank { fallbackEnd }
+                endNoText = endNoText.ifBlank { fallbackEnd },
+                isAudioEnabled = isAudioEnabled
             )
         )
     }
@@ -352,7 +358,7 @@ fun CardSetupScreen(
                     ) {
                         SegmentedListItem(
                             onClick = { onlyUnmastered = !onlyUnmastered },
-                            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
+                            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3),
                             modifier = Modifier.fillMaxWidth(),
                             colors = ListItemDefaults.segmentedColors(
                                 containerColor = cardContainerColor()
@@ -367,7 +373,7 @@ fun CardSetupScreen(
 
                         SegmentedListItem(
                             onClick = { isShuffle = !isShuffle },
-                            shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
+                            shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3),
                             modifier = Modifier.fillMaxWidth(),
                             colors = ListItemDefaults.segmentedColors(
                                 containerColor = cardContainerColor()
@@ -378,6 +384,21 @@ fun CardSetupScreen(
                             }
                         ) {
                             Text("ランダム出題")
+                        }
+
+                        SegmentedListItem(
+                            onClick = { onAudioEnabledChange(!isAudioEnabled) },
+                            shapes = ListItemDefaults.segmentedShapes(index = 2, count = 3),
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ListItemDefaults.segmentedColors(
+                                containerColor = cardContainerColor()
+                            ),
+                            supportingContent = { Text("単語や意味を自動で読み上げます") },
+                            trailingContent = {
+                                Switch(checked = isAudioEnabled, onCheckedChange = onAudioEnabledChange)
+                            }
+                        ) {
+                            Text("音声を再生")
                         }
                     }
 
@@ -585,8 +606,11 @@ fun CardSetupScreen(
 @Composable
 fun CardPlayScreen(
     sessionItems: List<VocabItem>,
+    isAudioEnabled: Boolean = true,
+    onToggleAudio: (Boolean) -> Unit = {},
     onPlayAudio: (Int, String) -> Unit,
     onToggleMastered: (VocabItem, Boolean) -> Unit,
+    onCardReviewed: (VocabItem) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     var currentItems by remember { mutableStateOf(sessionItems) }
@@ -597,7 +621,7 @@ fun CardPlayScreen(
 
     // 開始時に最初の英単語音声を再生
     LaunchedEffect(Unit) {
-        if (currentItems.isNotEmpty()) {
+        if (currentItems.isNotEmpty() && isAudioEnabled) {
             onPlayAudio(currentItems[0].no, "en")
         }
     }
@@ -797,6 +821,21 @@ fun CardPlayScreen(
                                 contentDescription = "戻る"
                             )
                         }
+                    },
+                    actions = {
+                        IconButton(onClick = { onToggleAudio(!isAudioEnabled) }) {
+                            if (isAudioEnabled) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_volume_up),
+                                    contentDescription = "音声をオフにする"
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.VolumeOff,
+                                    contentDescription = "音声をオンにする"
+                                )
+                            }
+                        }
                     }
                 )
             }
@@ -830,7 +869,9 @@ fun CardPlayScreen(
                             .clickable {
                                 if (!isMaskRevealed) {
                                     isMaskRevealed = true
-                                    onPlayAudio(item.no, "ja")
+                                    if (isAudioEnabled) {
+                                        onPlayAudio(item.no, "ja")
+                                    }
                                 }
                             },
                         colors = CardDefaults.cardColors(
@@ -882,7 +923,9 @@ fun CardPlayScreen(
                     Button(
                         onClick = {
                             isMaskRevealed = true
-                            onPlayAudio(currentItem.no, "ja")
+                            if (isAudioEnabled) {
+                                onPlayAudio(currentItem.no, "ja")
+                            }
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -960,9 +1003,10 @@ fun CardPlayScreen(
                         // 次に進むボタン (右、weight 1.3f)
                         Button(
                             onClick = {
+                                onCardReviewed(currentItem)
                                 currentIndex++
                                 isMaskRevealed = false
-                                if (currentIndex < currentItems.size) {
+                                if (currentIndex < currentItems.size && isAudioEnabled) {
                                     onPlayAudio(currentItems[currentIndex].no, "en")
                                 }
                             },

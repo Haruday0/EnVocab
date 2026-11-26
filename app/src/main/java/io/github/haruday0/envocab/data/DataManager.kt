@@ -12,7 +12,9 @@ import com.google.gson.reflect.TypeToken
 import io.github.haruday0.envocab.model.VocabBook
 import io.github.haruday0.envocab.model.VocabItem
 import java.io.File
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
 
 /**
  * データ永続化マネージャー
@@ -21,6 +23,7 @@ import java.time.LocalDate
 object DataManager {
     private const val FILE_BOOKS = "vocab_books.json"
     private const val FILE_ITEMS = "vocab_items.json"
+    private const val FILE_CARD_REVIEW_HISTORY = "card_review_history.json"
     private const val PREFS_NAME = "envocab_prefs"
     private const val KEY_ACTIVE_BOOK = "active_book_id"
     private const val KEY_SEARCH_HISTORY = "search_history"
@@ -36,6 +39,7 @@ object DataManager {
     private const val KEY_CARD_IS_CUSTOM = "card_is_custom"
     private const val KEY_CARD_START_NO = "card_start_no"
     private const val KEY_CARD_END_NO = "card_end_no"
+    private const val KEY_CARD_AUDIO_ENABLED = "card_audio_enabled"
 
     private val gson = Gson()
 
@@ -167,6 +171,7 @@ object DataManager {
         val isCustomCount: Boolean = false,
         val startNoText: String = "1",
         val endNoText: String = "20",
+        val isAudioEnabled: Boolean = true,
     )
 
     fun loadCardConfig(context: Context): CardConfig {
@@ -190,6 +195,7 @@ object DataManager {
                 isCustomCount = prefs.getBoolean(KEY_CARD_IS_CUSTOM, false),
                 startNoText = startNoText,
                 endNoText = prefs.getString(KEY_CARD_END_NO, fallbackEndNo)?.ifBlank { fallbackEndNo } ?: fallbackEndNo,
+                isAudioEnabled = prefs.getBoolean(KEY_CARD_AUDIO_ENABLED, true),
             )
         }.getOrDefault(CardConfig())
     }
@@ -206,8 +212,120 @@ object DataManager {
                 val fallbackEnd = ((safeStart.toIntOrNull() ?: 1) + (config.questionCountText.toIntOrNull()?.coerceAtLeast(1) ?: 20) - 1).toString()
                 putString(KEY_CARD_START_NO, safeStart)
                 putString(KEY_CARD_END_NO, config.endNoText.ifBlank { fallbackEnd })
+                putBoolean(KEY_CARD_AUDIO_ENABLED, config.isAudioEnabled)
             }
         }
+    }
+
+    fun setCardAudioEnabled(context: Context, enabled: Boolean) {
+        runCatching {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+                putBoolean(KEY_CARD_AUDIO_ENABLED, enabled)
+            }
+        }
+    }
+
+    data class CardReviewStats(
+        val today: Int = 0,
+        val thisWeek: Int = 0,
+        val thisMonth: Int = 0,
+        val total: Int = 0,
+    )
+
+    private fun loadCardReviewHistory(context: Context): MutableMap<String, MutableMap<String, Int>> {
+        val file = File(context.filesDir, FILE_CARD_REVIEW_HISTORY)
+        if (!file.exists()) return mutableMapOf()
+        return try {
+            val json = file.readText()
+            val type = object : TypeToken<MutableMap<String, MutableMap<String, Int>>>() {}.type
+            gson.fromJson(json, type) ?: mutableMapOf()
+        } catch (_: Exception) {
+            mutableMapOf()
+        }
+    }
+
+    private fun saveCardReviewHistory(
+        context: Context,
+        history: Map<String, Map<String, Int>>,
+    ) {
+        try {
+            val tempFile = File(context.filesDir, "$FILE_CARD_REVIEW_HISTORY.tmp")
+            val targetFile = File(context.filesDir, FILE_CARD_REVIEW_HISTORY)
+            tempFile.writeText(gson.toJson(history))
+            tempFile.renameTo(targetFile)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    fun recordCardReview(
+        context: Context,
+        bookId: String,
+        date: LocalDate = LocalDate.now(),
+    ) {
+        if (bookId.isBlank()) return
+        val history = loadCardReviewHistory(context)
+        val bookHistory = history.getOrPut(bookId) { mutableMapOf() }
+        val dateKey = date.toString()
+        bookHistory[dateKey] = (bookHistory[dateKey] ?: 0) + 1
+        saveCardReviewHistory(context, history)
+    }
+
+    fun deleteCardReviewHistory(context: Context, bookId: String) {
+        if (bookId.isBlank()) return
+        val history = loadCardReviewHistory(context)
+        if (history.remove(bookId) != null) {
+            saveCardReviewHistory(context, history)
+        }
+    }
+
+    fun getCardReviewStats(
+        context: Context,
+        bookId: String,
+        today: LocalDate = LocalDate.now(),
+    ): CardReviewStats {
+        if (bookId.isBlank()) return CardReviewStats()
+        val history = loadCardReviewHistory(context)
+        val bookHistory = history[bookId] ?: return CardReviewStats()
+        return calculateCardReviewStats(bookHistory, today)
+    }
+
+    /**
+     * 日別カウントマップから今日・今週(月曜始まり)・今月・累計を集計します。
+     */
+    fun calculateCardReviewStats(
+        dailyCounts: Map<String, Int>,
+        today: LocalDate = LocalDate.now(),
+    ): CardReviewStats {
+        val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val weekEnd = weekStart.plusDays(6)
+
+        var todayCount = 0
+        var weekCount = 0
+        var monthCount = 0
+        var totalCount = 0
+
+        dailyCounts.forEach { (dateStr, count) ->
+            if (count <= 0) return@forEach
+            totalCount += count
+            val date = runCatching { LocalDate.parse(dateStr) }.getOrNull() ?: return@forEach
+            if (date == today) {
+                todayCount += count
+            }
+            if (!date.isBefore(weekStart) && !date.isAfter(weekEnd)) {
+                weekCount += count
+            }
+            if (date.year == today.year && date.month == today.month) {
+                monthCount += count
+            }
+        }
+
+        return CardReviewStats(
+            today = todayCount,
+            thisWeek = weekCount,
+            thisMonth = monthCount,
+            total = totalCount,
+        )
     }
 
     data class ImportResult(
