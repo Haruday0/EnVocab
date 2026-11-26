@@ -85,7 +85,7 @@ fun MainApp() {
     var cardSessionItems by remember { mutableStateOf<List<VocabItem>?>(null) }
     var isCardAudioEnabled by remember {
         mutableStateOf(
-            if (isPreview) true else DataManager.loadCardConfig(context).isAudioEnabled
+            isPreview || DataManager.loadCardConfig(context).isAudioEnabled
         )
     }
 

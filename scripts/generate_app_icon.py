@@ -5,11 +5,93 @@ from the bundled Google Sans variable font.
 """
 
 import os
+import re
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.boundsPen import BoundsPen
+
+_TOKEN_RE = re.compile(r'[MLHVCQZmlhvcqz]|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?')
+
+
+def _format_number(val: float) -> str:
+    s = f"{val:.2f}".rstrip('0').rstrip('.')
+    return "0" if s in ("", "-0") else s
+
+
+def _optimize_svg_path(raw_path: str, decimals: int = 2) -> str:
+    tokens = _TOKEN_RE.findall(raw_path)
+    out = []
+    i = 0
+    cx = cy = 0.0
+    sx = sy = 0.0
+
+    def next_num() -> float:
+        nonlocal i
+        v = round(float(tokens[i]), decimals)
+        i += 1
+        return 0.0 if v == 0.0 else v
+
+    while i < len(tokens):
+        cmd = tokens[i]
+        i += 1
+        if cmd == 'M':
+            x, y = next_num(), next_num()
+            cx, cy = x, y
+            sx, sy = x, y
+            out.append(f"M{_format_number(x)} {_format_number(y)}")
+        elif cmd == 'L':
+            x, y = next_num(), next_num()
+            if (x, y) != (cx, cy):
+                if x == cx:
+                    out.append(f"V{_format_number(y)}")
+                elif y == cy:
+                    out.append(f"H{_format_number(x)}")
+                else:
+                    out.append(f"L{_format_number(x)} {_format_number(y)}")
+                cx, cy = x, y
+        elif cmd == 'H':
+            x = next_num()
+            if x != cx:
+                out.append(f"H{_format_number(x)}")
+                cx = x
+        elif cmd == 'V':
+            y = next_num()
+            if y != cy:
+                out.append(f"V{_format_number(y)}")
+                cy = y
+        elif cmd == 'Q':
+            x1, y1, x2, y2 = next_num(), next_num(), next_num(), next_num()
+            if (x1, y1) == (cx, cy) and (x2, y2) == (cx, cy):
+                continue
+            if (x1, y1) == (cx, cy) or (x1, y1) == (x2, y2):
+                if (x2, y2) != (cx, cy):
+                    if x2 == cx:
+                        out.append(f"V{_format_number(y2)}")
+                    elif y2 == cy:
+                        out.append(f"H{_format_number(x2)}")
+                    else:
+                        out.append(f"L{_format_number(x2)} {_format_number(y2)}")
+            else:
+                out.append(f"Q{_format_number(x1)} {_format_number(y1)} {_format_number(x2)} {_format_number(y2)}")
+            cx, cy = x2, y2
+        elif cmd == 'C':
+            x1, y1, x2, y2, x3, y3 = (
+                next_num(), next_num(), next_num(), next_num(), next_num(), next_num()
+            )
+            if (x1, y1) == (cx, cy) and (x2, y2) == (cx, cy) and (x3, y3) == (cx, cy):
+                continue
+            out.append(
+                f"C{_format_number(x1)} {_format_number(y1)} {_format_number(x2)} {_format_number(y2)} {_format_number(x3)} {_format_number(y3)}"
+            )
+            cx, cy = x3, y3
+        elif cmd == 'Z':
+            out.append("Z")
+            cx, cy = sx, sy
+
+    return "".join(out)
+
 
 def generate_icons(
     font_path: str = 'app/src/main/res/font/google_sans.ttf',
@@ -35,14 +117,14 @@ def generate_icons(
         x_cursor = 0.0
         line_glyphs = []
         for char in line:
-            gname = cmap[ord(char)]
-            adv_w, lsb = hmtx[gname]
-            bpen = BoundsPen(glyph_set)
-            glyph_set[gname].draw(bpen)
-            bounds = bpen.bounds
+            glyph_name = cmap[ord(char)]
+            adv_w, lsb = hmtx[glyph_name]
+            bounds_pen = BoundsPen(glyph_set)
+            glyph_set[glyph_name].draw(bounds_pen)
+            bounds = bounds_pen.bounds
             line_glyphs.append({
                 'char': char,
-                'gname': gname,
+                'glyph_name': glyph_name,
                 'x': x_cursor,
                 'adv_w': adv_w,
                 'bounds': bounds
@@ -61,10 +143,10 @@ def generate_icons(
     all_bounds_xMax = []
     all_bounds_yMax = []
 
-    for line_idx, linfo in enumerate(line_data):
+    for line_idx, line_info in enumerate(line_data):
         y_baseline = line_spacing if line_idx == 0 else 0.0
         x_off = line_x_offsets[line_idx]
-        for g in linfo['glyphs']:
+        for g in line_info['glyphs']:
             gb = g['bounds']
             all_bounds_xMin.append(x_off + g['x'] + gb[0])
             all_bounds_xMax.append(x_off + g['x'] + gb[2])
@@ -87,22 +169,26 @@ def generate_icons(
     ty = target_center_y_dp + scale * (min_y + max_y) / 2.0
 
     svg_paths = []
-    for line_idx, linfo in enumerate(line_data):
+    for line_idx, line_info in enumerate(line_data):
         y_baseline = line_spacing if line_idx == 0 else 0.0
         x_off = line_x_offsets[line_idx]
-        for g in linfo['glyphs']:
+        for g in line_info['glyphs']:
             gx = x_off + g['x']
             gy = y_baseline
             matrix = (scale, 0, 0, -scale, scale * gx + tx, -scale * gy + ty)
 
             svg_pen = SVGPathPen(glyph_set)
             t_pen = TransformPen(svg_pen, matrix)
-            glyph_set[g['gname']].draw(t_pen)
+            glyph_set[g['glyph_name']].draw(t_pen)
             d = svg_pen.getCommands()
             if d:
-                svg_paths.append(d)
+                svg_paths.append(_optimize_svg_path(d))
 
-    full_path_data = " ".join(svg_paths)
+    def build_paths_xml(fill_color: str) -> str:
+        return "\n".join(
+            f'    <path\n        android:fillColor="{fill_color}"\n        android:pathData="{d}" />'
+            for d in svg_paths
+        )
 
     # 1. Foreground VectorDrawable
     vd_foreground = f"""<vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -110,9 +196,7 @@ def generate_icons(
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="{text_color}"
-        android:pathData="{full_path_data}" />
+{build_paths_xml(text_color)}
 </vector>
 """
 
@@ -122,9 +206,7 @@ def generate_icons(
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#000000"
-        android:pathData="{full_path_data}" />
+{build_paths_xml("#000000")}
 </vector>
 """
 

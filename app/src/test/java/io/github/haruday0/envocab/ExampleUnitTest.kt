@@ -3,10 +3,12 @@ package io.github.haruday0.envocab
 import io.github.haruday0.envocab.audio.extractJapaneseSpeechText
 import io.github.haruday0.envocab.data.DataManager
 import io.github.haruday0.envocab.model.VocabItem
+import io.github.haruday0.envocab.ui.screens.ExampleSentence
 import io.github.haruday0.envocab.ui.screens.buildCardSessionItems
 import io.github.haruday0.envocab.ui.screens.computeCardEndNo
 import io.github.haruday0.envocab.ui.screens.computeCardStartNo
 import io.github.haruday0.envocab.ui.screens.filterCardItems
+import io.github.haruday0.envocab.ui.screens.parseExampleAndTranslation
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDate
@@ -71,8 +73,8 @@ class ExampleUnitTest {
             3, orange, オレンジ
         """.trimIndent()
 
-        val parsed = io.github.haruday0.envocab.data.DataManager.parseTextData("b1", csvContent)
-        val (merged, result) = io.github.haruday0.envocab.data.DataManager.mergeItems(existingItems, parsed, "b1")
+        val parsed = DataManager.parseTextData("b1", csvContent)
+        val (merged, result) = DataManager.mergeItems(existingItems, parsed, "b1")
 
         // b1 のアイテム
         val b1Items = merged.filter { it.bookId == "b1" }
@@ -199,5 +201,37 @@ class ExampleUnitTest {
         assertEquals(13, stats.thisWeek) // 6 + 2 + 5
         assertEquals(7, stats.thisMonth) // 2 + 5
         assertEquals(21, stats.total)    // 8 + 6 + 2 + 5
+    }
+
+    @Test
+    fun parseExampleAndTranslation_handlesVariousFormats() {
+        assertEquals(
+            ExampleSentence("have a dog", "ある犬を飼っている"),
+            parseExampleAndTranslation("have a dog / ある犬を飼っている")
+        )
+        assertEquals(
+            ExampleSentence("Let's go.", "行こう。"),
+            parseExampleAndTranslation("Let's go. ／ 行こう。")
+        )
+        assertEquals(
+            ExampleSentence("He/She is kind.", "彼/彼女は優しい。"),
+            parseExampleAndTranslation("He/She is kind. / 彼/彼女は優しい。")
+        )
+        assertEquals(
+            ExampleSentence("have a dog", "ある犬を飼っている"),
+            parseExampleAndTranslation("have a dog/ある犬を飼っている")
+        )
+        assertEquals(
+            ExampleSentence("メモのみ", ""),
+            parseExampleAndTranslation("メモのみ", "")
+        )
+        assertEquals(
+            ExampleSentence("", "訳のみ"),
+            parseExampleAndTranslation("", "訳のみ")
+        )
+        assertEquals(
+            null,
+            parseExampleAndTranslation("", "")
+        )
     }
 }

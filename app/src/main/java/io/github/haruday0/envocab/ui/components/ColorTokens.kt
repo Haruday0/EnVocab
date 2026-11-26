@@ -28,6 +28,15 @@ fun cardContainerColor(): Color =
     if (isSystemInDarkTheme()) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surface
 
 /**
+ * カード内の補助セクション（例文ボックス等）の背景色
+ * ライトテーマ: surfaceContainer (Tone 94)
+ * ダークテーマ: surfaceContainerHigh (Tone 17)
+ */
+@Composable
+fun cardInsetContainerColor(): Color =
+    if (isSystemInDarkTheme()) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer
+
+/**
  * 検索画面の初期表示バッジに使用するスカラップ形状
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
