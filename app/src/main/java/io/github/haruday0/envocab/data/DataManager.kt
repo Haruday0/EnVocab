@@ -98,11 +98,12 @@ object DataManager {
     }
 
     fun setActiveBookId(context: Context, id: String?) {
-        runCatching {
+        try {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit {
                     putString(KEY_ACTIVE_BOOK, id)
                 }
+        } catch (_: Exception) {
         }
     }
 
@@ -120,11 +121,12 @@ object DataManager {
     }
 
     fun saveSearchHistory(context: Context, history: List<String>) {
-        runCatching {
+        try {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit {
                     putString(KEY_SEARCH_HISTORY, gson.toJson(history.take(10)))
                 }
+        } catch (_: Exception) {
         }
     }
 
@@ -140,11 +142,12 @@ object DataManager {
     }
 
     fun setExamDate(context: Context, date: LocalDate) {
-        runCatching {
+        try {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit {
                     putLong(KEY_EXAM_DATE, date.toEpochDay())
                 }
+        } catch (_: Exception) {
         }
     }
 
@@ -156,11 +159,12 @@ object DataManager {
     }
 
     fun setExamName(context: Context, name: String) {
-        runCatching {
+        try {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit {
                     putString(KEY_EXAM_NAME, name)
                 }
+        } catch (_: Exception) {
         }
     }
 
@@ -202,7 +206,7 @@ object DataManager {
     }
 
     fun saveCardConfig(context: Context, config: CardConfig) {
-        runCatching {
+        try {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
                 putString(KEY_CARD_PARTS, gson.toJson(config.selectedParts))
                 putBoolean(KEY_CARD_ONLY_UNMASTERED, config.onlyUnmastered)
@@ -215,14 +219,16 @@ object DataManager {
                 putString(KEY_CARD_END_NO, config.endNoText.ifBlank { fallbackEnd })
                 putBoolean(KEY_CARD_AUDIO_ENABLED, config.isAudioEnabled)
             }
+        } catch (_: Exception) {
         }
     }
 
     fun setCardAudioEnabled(context: Context, enabled: Boolean) {
-        runCatching {
+        try {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
                 putBoolean(KEY_CARD_AUDIO_ENABLED, enabled)
             }
+        } catch (_: Exception) {
         }
     }
 

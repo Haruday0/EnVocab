@@ -20,8 +20,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.Icon
@@ -81,7 +84,8 @@ fun SearchScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
 
 
-    var searchQuery by remember { mutableStateOf("") }
+    val searchFieldState = rememberTextFieldState()
+    val searchQuery = searchFieldState.text.toString()
     var selectedItemForDetail by remember { mutableStateOf<VocabItem?>(null) }
     var itemToDelete by remember { mutableStateOf<VocabItem?>(null) }
     var searchHistory by remember { mutableStateOf(DataManager.loadSearchHistory(context)) }
@@ -163,22 +167,21 @@ fun SearchScreen(
                 },
                 title = {
                     BasicTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
+                        state = searchFieldState,
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(focusRequester),
                         textStyle = MaterialTheme.typography.bodyLarge.copy(
                             color = MaterialTheme.colorScheme.onSurface
                         ),
-                        singleLine = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = {
+                        onKeyboardAction = {
                             recordSearch(searchQuery)
                             keyboardController?.hide()
-                        }),
-                        decorationBox = { innerTextField ->
+                        },
+                        decorator = { innerTextField ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth()
@@ -194,7 +197,7 @@ fun SearchScreen(
                                     innerTextField()
                                 }
                                 if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { searchQuery = "" }) {
+                                    IconButton(onClick = { searchFieldState.clearText() }) {
                                         Icon(
                                             painter = painterResource(R.drawable.ic_close),
                                             contentDescription = "クリア",
@@ -310,7 +313,7 @@ fun SearchScreen(
                     ) { index, historyQuery ->
                         SegmentedListItem(
                             onClick = {
-                                searchQuery = historyQuery
+                                searchFieldState.setTextAndPlaceCursorAtEnd(historyQuery)
                                 recordSearch(historyQuery)
                             },
                             shapes = ListItemDefaults.segmentedShapes(
