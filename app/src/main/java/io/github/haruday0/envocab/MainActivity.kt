@@ -83,6 +83,8 @@ fun MainApp() {
     var currentTab by remember { mutableStateOf(Screen.Home) }
     var editingItem by remember { mutableStateOf<VocabItem?>(null) }
     var cardSessionItems by remember { mutableStateOf<List<VocabItem>?>(null) }
+    var cardSessionIsShuffle by remember { mutableStateOf(false) }
+    var cardSessionScopeIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var isCardAudioEnabled by remember {
         mutableStateOf(
             isPreview || DataManager.loadCardConfig(context).isAudioEnabled
@@ -125,12 +127,20 @@ fun MainApp() {
     val currentItems = allItems.filter { it.bookId == activeBookId }
 
     var reviewUpdateTick by remember { mutableIntStateOf(0) }
+    var shuffleUpdateTick by remember { mutableIntStateOf(0) }
     val cardReviewStats = remember(isPreview, activeBookId, reviewUpdateTick) {
         if (isPreview) {
             DataManager.CardReviewStats(today = 24, thisWeek = 96, thisMonth = 320, total = 1280)
         } else {
             activeBookId?.let { DataManager.getCardReviewStats(context, it) }
                 ?: DataManager.CardReviewStats()
+        }
+    }
+    val shuffleSeenIds = remember(isPreview, activeBookId, shuffleUpdateTick) {
+        if (isPreview) {
+            emptySet()
+        } else {
+            activeBookId?.let { DataManager.getCardShuffleSeenIds(context, it) } ?: emptySet()
         }
     }
 
@@ -218,13 +228,16 @@ fun MainApp() {
                             Screen.Card -> CardSetupScreen(
                                 activeBook = activeBook,
                                 items = currentItems,
+                                shuffleSeenIds = shuffleSeenIds,
                                 isAudioEnabled = isCardAudioEnabled,
                                 onAudioEnabledChange = { enabled ->
                                     isCardAudioEnabled = enabled
                                     DataManager.setCardAudioEnabled(context, enabled)
                                 },
-                                onStartSession = { itemsToPlay ->
+                                onStartSession = { itemsToPlay, isShuffleSession, scopeIds ->
                                     cardSessionItems = itemsToPlay
+                                    cardSessionIsShuffle = isShuffleSession
+                                    cardSessionScopeIds = scopeIds
                                     navController.navigate("card_play")
                                 },
                                 onNavigateToSettings = { currentTab = Screen.Settings }
@@ -280,6 +293,8 @@ fun MainApp() {
                                     DataManager.saveBooks(context, books)
                                     DataManager.saveItems(context, allItems)
                                     DataManager.deleteCardReviewHistory(context, book.id)
+                                    DataManager.deleteCardShuffleHistory(context, book.id)
+                                    shuffleUpdateTick++
                                     if (activeBookId == book.id) {
                                         activeBookId = books.firstOrNull()?.id
                                         DataManager.setActiveBookId(context, activeBookId)
@@ -349,10 +364,26 @@ fun MainApp() {
                 onPlayAudio = { no, lang -> audioPlayer.playAudio(no, lang) },
                 onToggleMastered = toggleItemMastered,
                 onCardReviewed = { item ->
+                    val itemIndex = allItems.indexOfFirst { it.id == item.id }
+                    if (itemIndex != -1) {
+                        allItems[itemIndex] = allItems[itemIndex].copy(
+                            reviewCount = allItems[itemIndex].reviewCount + 1
+                        )
+                        DataManager.saveItems(context, allItems)
+                    }
                     val targetBookId = item.bookId.ifBlank { activeBookId.orEmpty() }
                     if (targetBookId.isNotBlank()) {
                         DataManager.recordCardReview(context, targetBookId)
                         reviewUpdateTick++
+                        if (cardSessionIsShuffle) {
+                            DataManager.recordCardShuffleSeen(
+                                context = context,
+                                bookId = targetBookId,
+                                itemId = item.id,
+                                scopeIds = cardSessionScopeIds,
+                            )
+                            shuffleUpdateTick++
+                        }
                     }
                 },
                 onDismiss = {

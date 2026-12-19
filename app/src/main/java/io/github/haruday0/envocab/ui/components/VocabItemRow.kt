@@ -48,6 +48,7 @@ fun VocabItemRow(
     item: VocabItem,
     index: Int,
     count: Int,
+    showReviewCount: Boolean = false,
     onClick: () -> Unit,
 ) {
     SegmentedListItem(
@@ -106,6 +107,18 @@ fun VocabItemRow(
                     isMasked = false,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (showReviewCount) {
+                Text(
+                    text = "${item.reviewCount}回",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (item.reviewCount > 0) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.outline
+                    },
                 )
             }
         }
@@ -169,8 +182,9 @@ fun VocabItemDetailSheet(
             }
 
             val partLabel = if (item.part.all { it.isDigit() }) "Part ${item.part}" else item.part
+            val groupSuffix = if (item.group.isNotBlank()) " / ${item.group}" else ""
             Text(
-                text = "No. ${item.no}  ($partLabel${if (item.group.isNotBlank()) " / ${item.group}" else ""})",
+                text = "No. ${item.no}  ($partLabel$groupSuffix)  ・  学習 ${item.reviewCount}回",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.outline,
             )

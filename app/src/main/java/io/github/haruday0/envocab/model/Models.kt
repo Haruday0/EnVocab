@@ -28,4 +28,5 @@ data class VocabItem(
     val translation: String = "",
     val note: String = "",
     val isMastered: Boolean = false,
+    val reviewCount: Int = 0,
 )

@@ -24,6 +24,7 @@ object DataManager {
     private const val FILE_BOOKS = "vocab_books.json"
     private const val FILE_ITEMS = "vocab_items.json"
     private const val FILE_CARD_REVIEW_HISTORY = "card_review_history.json"
+    private const val FILE_CARD_SHUFFLE_HISTORY = "card_shuffle_history.json"
     private const val PREFS_NAME = "envocab_prefs"
     private const val KEY_ACTIVE_BOOK = "active_book_id"
     private const val KEY_SEARCH_HISTORY = "search_history"
@@ -279,6 +280,80 @@ object DataManager {
         }
     }
 
+    private fun loadCardShuffleHistory(context: Context): MutableMap<String, MutableList<String>> {
+        val file = File(context.filesDir, FILE_CARD_SHUFFLE_HISTORY)
+        if (!file.exists()) return mutableMapOf()
+        return try {
+            val json = file.readText()
+            val type = object : TypeToken<MutableMap<String, MutableList<String>>>() {}.type
+            gson.fromJson(json, type) ?: mutableMapOf()
+        } catch (_: Exception) {
+            mutableMapOf()
+        }
+    }
+
+    private fun saveCardShuffleHistory(
+        context: Context,
+        history: Map<String, List<String>>,
+    ) {
+        try {
+            val tempFile = File(context.filesDir, "$FILE_CARD_SHUFFLE_HISTORY.tmp")
+            val targetFile = File(context.filesDir, FILE_CARD_SHUFFLE_HISTORY)
+            tempFile.writeText(gson.toJson(history))
+            tempFile.renameTo(targetFile)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    fun getCardShuffleSeenIds(context: Context, bookId: String): Set<String> {
+        if (bookId.isBlank()) return emptySet()
+        return loadCardShuffleHistory(context)[bookId]?.toSet() ?: emptySet()
+    }
+
+    /**
+     * 山札方式の既出単語集合に出題した単語 ID を追加し、対象範囲を 1 周したらその範囲をリセットします。
+     */
+    fun updateShuffleSeenIds(
+        currentSeenIds: Set<String>,
+        itemId: String,
+        scopeIds: Set<String>,
+    ): Set<String> {
+        if (itemId.isBlank()) return currentSeenIds
+        val updated = currentSeenIds + itemId
+        return if (scopeIds.isNotEmpty() && scopeIds.all { it in updated }) {
+            updated - scopeIds
+        } else {
+            updated
+        }
+    }
+
+    fun recordCardShuffleSeen(
+        context: Context,
+        bookId: String,
+        itemId: String,
+        scopeIds: Set<String>,
+    ) {
+        if (bookId.isBlank() || itemId.isBlank()) return
+        val history = loadCardShuffleHistory(context)
+        val currentSeen = history[bookId]?.toSet() ?: emptySet()
+        val updatedSeen = updateShuffleSeenIds(currentSeen, itemId, scopeIds)
+        if (updatedSeen.isEmpty()) {
+            history.remove(bookId)
+        } else {
+            history[bookId] = updatedSeen.toMutableList()
+        }
+        saveCardShuffleHistory(context, history)
+    }
+
+    fun deleteCardShuffleHistory(context: Context, bookId: String) {
+        if (bookId.isBlank()) return
+        val history = loadCardShuffleHistory(context)
+        if (history.remove(bookId) != null) {
+            saveCardShuffleHistory(context, history)
+        }
+    }
+
     fun getCardReviewStats(
         context: Context,
         bookId: String,
@@ -427,7 +502,8 @@ object DataManager {
                 mergedBookItems.add(
                     newItem.copy(
                         id = existing.id,
-                        isMastered = existing.isMastered
+                        isMastered = existing.isMastered,
+                        reviewCount = existing.reviewCount,
                     )
                 )
                 updatedCount++

@@ -263,6 +263,7 @@ fun ListScreen(
                                             item = item,
                                             index = index,
                                             count = groupItems.size,
+                                            showReviewCount = true,
                                             onClick = { selectedItemForDetail = item }
                                         )
                                     }
@@ -321,6 +322,7 @@ fun ListScreen(
                                         item = item,
                                         index = index,
                                         count = groupItems.size,
+                                        showReviewCount = true,
                                         onClick = { selectedItemForDetail = item }
                                     )
                                 }

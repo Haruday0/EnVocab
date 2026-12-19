@@ -177,6 +177,7 @@ internal fun buildCardSessionItems(
     endNo: Int? = null,
     isShuffle: Boolean,
     count: Int,
+    shuffleSeenIds: Set<String> = emptySet(),
 ): List<VocabItem> {
     val filtered = filterCardItems(
         items = items,
@@ -186,7 +187,8 @@ internal fun buildCardSessionItems(
         endNo = if (isShuffle) null else endNo,
     )
     return if (isShuffle) {
-        filtered.shuffled().take(count)
+        val (seen, unseen) = filtered.partition { it.id in shuffleSeenIds }
+        (unseen.shuffled() + seen.shuffled()).take(count)
     } else {
         filtered.sortedBy { it.no }
     }
@@ -199,9 +201,10 @@ internal fun buildCardSessionItems(
 fun CardSetupScreen(
     activeBook: VocabBook?,
     items: List<VocabItem>,
+    shuffleSeenIds: Set<String> = emptySet(),
     isAudioEnabled: Boolean = true,
     onAudioEnabledChange: (Boolean) -> Unit = {},
-    onStartSession: (List<VocabItem>) -> Unit,
+    onStartSession: (items: List<VocabItem>, isShuffle: Boolean, scopeItemIds: Set<String>) -> Unit,
     onNavigateToSettings: () -> Unit
 ) {
     val context = LocalContext.current
@@ -615,6 +618,15 @@ fun CardSetupScreen(
 
                         Button(
                             onClick = {
+                                val scopeItemIds = if (isShuffle) {
+                                    filterCardItems(
+                                        items = items,
+                                        selectedParts = selectedParts,
+                                        onlyUnmastered = onlyUnmastered,
+                                    ).mapTo(mutableSetOf()) { it.id }
+                                } else {
+                                    emptySet()
+                                }
                                 val filtered = buildCardSessionItems(
                                     items = items,
                                     selectedParts = selectedParts,
@@ -622,11 +634,12 @@ fun CardSetupScreen(
                                     startNo = startNo,
                                     endNo = endNo,
                                     isShuffle = isShuffle,
-                                    count = effectiveCount
+                                    count = effectiveCount,
+                                    shuffleSeenIds = shuffleSeenIds,
                                 )
 
                                 if (filtered.isNotEmpty()) {
-                                    onStartSession(filtered)
+                                    onStartSession(filtered, isShuffle, scopeItemIds)
                                 }
                             },
                             modifier = Modifier
@@ -756,17 +769,11 @@ fun CardPlayScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                "🎉 お疲れさまでした！",
-                                style = MaterialTheme.typography.titleLarge,
+                                "${currentItems.size} 個の単語を完了しました",
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "${currentItems.size} 個の単語を完了しました",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(6.dp))
                             val masteredCount = currentItems.count { it.isMastered }
                             Text(
                                 "習得: $masteredCount 個 / 未習得: ${currentItems.size - masteredCount} 個",
@@ -1123,6 +1130,11 @@ fun CardPlayScreen(
                         Button(
                             onClick = {
                                 onCardReviewed(currentItem)
+                                currentItems = currentItems.toMutableList().also {
+                                    it[currentIndex] = it[currentIndex].copy(
+                                        reviewCount = currentItem.reviewCount + 1
+                                    )
+                                }
                                 currentIndex++
                                 isMaskRevealed = false
                                 if (currentIndex < currentItems.size && isAudioEnabled) {
@@ -1172,7 +1184,7 @@ fun CardSessionScreenPreview() {
                         VocabItem(id = "2", bookId = "1", no = 2, part = "2", word = "banana", meaning = "[名] バナナ", isMastered = true),
                         VocabItem(id = "3", bookId = "1", no = 3, part = "3", word = "cherry", meaning = "[名] さくらんぼ", isMastered = false)
                     ),
-                    onStartSession = {},
+                    onStartSession = { _, _, _ -> },
                     onNavigateToSettings = {}
                 )
             }

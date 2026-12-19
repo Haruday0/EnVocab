@@ -61,7 +61,7 @@ class ExampleUnitTest {
     @Test
     fun mergeItems_preservesMasteredStatusAndExistingItems() {
         val existingItems = listOf(
-            VocabItem(id = "item1", bookId = "b1", no = 1, part = "1", word = "apple", meaning = "りんご", isMastered = true),
+            VocabItem(id = "item1", bookId = "b1", no = 1, part = "1", word = "apple", meaning = "りんご", isMastered = true, reviewCount = 5),
             VocabItem(id = "item2", bookId = "b1", no = 2, part = "1", word = "banana", meaning = "バナナ", isMastered = false),
             VocabItem(id = "other1", bookId = "b2", no = 1, part = "1", word = "car", meaning = "車", isMastered = true)
         )
@@ -82,11 +82,12 @@ class ExampleUnitTest {
         assertEquals(1, result.updatedCount)
         assertEquals(1, result.addedCount)
 
-        // apple の検証: 意味が更新され、isMastered=true と元の id が引き継がれていること
+        // apple の検証: 意味が更新され、isMastered=true, reviewCount=5 と元の id が引き継がれていること
         val apple = b1Items.find { it.word == "apple" }!!
         assertEquals("item1", apple.id)
         assertEquals("リンゴ（林檎）", apple.meaning)
         assertEquals(true, apple.isMastered)
+        assertEquals(5, apple.reviewCount)
         assertEquals("果物", apple.group)
 
         // orange の検証: 新規追加
@@ -94,6 +95,7 @@ class ExampleUnitTest {
         assertEquals(3, orange.no)
         assertEquals("オレンジ", orange.meaning)
         assertEquals(false, orange.isMastered)
+        assertEquals(0, orange.reviewCount)
 
         // banana の検証: CSV にないが保持されていること
         val banana = b1Items.find { it.word == "banana" }!!
@@ -233,5 +235,58 @@ class ExampleUnitTest {
             null,
             parseExampleAndTranslation("", "")
         )
+    }
+
+    @Test
+    fun buildCardSessionItems_shuffleDeckPrioritizesUnseenAndRefills() {
+        val items = (1..5).map { idx ->
+            VocabItem(id = "id_$idx", bookId = "b1", no = idx, part = "1", word = "w$idx", meaning = "m$idx")
+        }
+        val seenIds = setOf("id_1", "id_2", "id_3")
+
+        val onlyUnseen = buildCardSessionItems(
+            items = items,
+            selectedParts = setOf("1"),
+            onlyUnmastered = false,
+            startNo = 1,
+            endNo = 5,
+            isShuffle = true,
+            count = 2,
+            shuffleSeenIds = seenIds,
+        )
+        assertEquals(setOf("id_4", "id_5"), onlyUnseen.map { it.id }.toSet())
+
+        val unseenPlusRefill = buildCardSessionItems(
+            items = items,
+            selectedParts = setOf("1"),
+            onlyUnmastered = false,
+            startNo = 1,
+            endNo = 5,
+            isShuffle = true,
+            count = 4,
+            shuffleSeenIds = seenIds,
+        )
+        assertEquals(4, unseenPlusRefill.size)
+        assertEquals(4, unseenPlusRefill.map { it.id }.toSet().size)
+        assertEquals(setOf("id_4", "id_5"), unseenPlusRefill.take(2).map { it.id }.toSet())
+        assertEquals(true, unseenPlusRefill.drop(2).all { it.id in seenIds })
+    }
+
+    @Test
+    fun updateShuffleSeenIds_resetsScopeOnlyWhenAllItemsSeen() {
+        val scopeIds = setOf("id_1", "id_2", "id_3")
+        val afterSecond = DataManager.updateShuffleSeenIds(
+            currentSeenIds = setOf("id_1", "other_part_99"),
+            itemId = "id_2",
+            scopeIds = scopeIds,
+        )
+        assertEquals(setOf("id_1", "id_2", "other_part_99"), afterSecond)
+
+        val afterThird = DataManager.updateShuffleSeenIds(
+            currentSeenIds = afterSecond,
+            itemId = "id_3",
+            scopeIds = scopeIds,
+        )
+        assertEquals(setOf("other_part_99"), afterThird)
     }
 }
