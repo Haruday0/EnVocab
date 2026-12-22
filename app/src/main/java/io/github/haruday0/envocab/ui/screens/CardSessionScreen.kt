@@ -42,7 +42,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,7 +51,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -229,7 +231,7 @@ fun CardSetupScreen(
             }
         })
     }
-    val presetCounts = remember { listOf(10, 20, 30, 50, 100) }
+    val presetCounts = remember { listOf(10, 20, 50, 100) }
 
     var isCustomCount by remember { mutableStateOf(savedConfig.isCustomCount) }
     var selectedPreset by remember {
@@ -416,35 +418,95 @@ fun CardSetupScreen(
 
                     Text("出題対象", style = MaterialTheme.typography.titleMedium)
 
-                    FlowRow(
+                    SingleChoiceSegmentedButtonRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         val filterOptions = listOf(
                             DataManager.CardMasteryFilter.ALL to "すべて",
                             DataManager.CardMasteryFilter.UNMASTERED to "未習得",
                             DataManager.CardMasteryFilter.MASTERED to "習得済み",
                         )
-                        filterOptions.forEach { (filter, label) ->
-                            val isSelected = masteryFilter == filter
-                            FilterChip(
-                                selected = isSelected,
+                        filterOptions.forEachIndexed { index, (filter, label) ->
+                            SegmentedButton(
+                                selected = masteryFilter == filter,
                                 onClick = { masteryFilter = filter },
-                                label = { Text(label) },
-                                leadingIcon = if (isSelected) {
-                                    {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_check),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(FilterChipDefaults.IconSize),
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = filterOptions.size,
+                                ),
+                                label = { Text(label, maxLines = 1) },
                             )
                         }
+                    }
+
+                    Text("出題数（問）", style = MaterialTheme.typography.titleMedium)
+
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        val totalOptions = presetCounts.size + 1
+                        presetCounts.forEachIndexed { index, count ->
+                            val isSelected = !isCustomCount && selectedPreset == count
+                            SegmentedButton(
+                                selected = isSelected,
+                                onClick = {
+                                    isCustomCount = false
+                                    selectedPreset = count
+                                    syncEndNoFromCount(count)
+                                    focusManager.clearFocus()
+                                },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = totalOptions,
+                                ),
+                                icon = {},
+                                label = { Text("$count", maxLines = 1) },
+                            )
+                        }
+                        SegmentedButton(
+                            selected = isCustomCount,
+                            onClick = {
+                                isCustomCount = true
+                                selectedPreset = null
+                                customCountText.toIntOrNull()?.takeIf { it >= 1 }?.let(syncEndNoFromCount)
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = presetCounts.size,
+                                count = totalOptions,
+                            ),
+                            icon = {},
+                            label = { Text("カスタム", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        )
+                    }
+
+                    if (isCustomCount) {
+                        OutlinedTextField(
+                            value = customCountText,
+                            onValueChange = { value ->
+                                if (value.all(Char::isDigit) && value.length <= 4) {
+                                    customCountText = value
+                                    value.toIntOrNull()?.takeIf { it >= 1 }?.let(syncEndNoFromCount)
+                                }
+                            },
+                            label = { Text("出題数を入力") },
+                            suffix = {
+                                Text(
+                                    "問",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = { focusManager.clearFocus() }
+                            ),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.medium
+                        )
                     }
 
                     Column(
@@ -480,67 +542,6 @@ fun CardSetupScreen(
                         ) {
                             Text("音声を再生")
                         }
-                    }
-
-                    Text("出題数", style = MaterialTheme.typography.titleMedium)
-
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        presetCounts.forEach { count ->
-                            val isSelected = !isCustomCount && selectedPreset == count
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = {
-                                    isCustomCount = false
-                                    selectedPreset = count
-                                    syncEndNoFromCount(count)
-                                    focusManager.clearFocus()
-                                },
-                                label = { Text("${count}問") }
-                            )
-                        }
-                        FilterChip(
-                            selected = isCustomCount,
-                            onClick = {
-                                isCustomCount = true
-                                selectedPreset = null
-                                customCountText.toIntOrNull()?.takeIf { it >= 1 }?.let(syncEndNoFromCount)
-                            },
-                            label = { Text("カスタム") }
-                        )
-                    }
-
-                    if (isCustomCount) {
-                        OutlinedTextField(
-                            value = customCountText,
-                            onValueChange = { value ->
-                                if (value.all(Char::isDigit) && value.length <= 4) {
-                                    customCountText = value
-                                    value.toIntOrNull()?.takeIf { it >= 1 }?.let(syncEndNoFromCount)
-                                }
-                            },
-                            label = { Text("出題数を入力") },
-                            suffix = {
-                                Text(
-                                    "問",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Number,
-                                imeAction = ImeAction.Done
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onDone = { focusManager.clearFocus() }
-                            ),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.medium
-                        )
                     }
 
                     if (!isShuffle) {
