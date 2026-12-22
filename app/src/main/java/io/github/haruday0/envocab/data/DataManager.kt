@@ -35,6 +35,7 @@ object DataManager {
 
     private const val KEY_CARD_PARTS = "card_selected_parts"
     private const val KEY_CARD_ONLY_UNMASTERED = "card_only_unmastered"
+    private const val KEY_CARD_MASTERY_FILTER = "card_mastery_filter"
     private const val KEY_CARD_SHUFFLE = "card_shuffle"
     private const val KEY_CARD_QUESTION_COUNT = "card_question_count"
     private const val KEY_CARD_IS_CUSTOM = "card_is_custom"
@@ -168,9 +169,15 @@ object DataManager {
         }
     }
 
+    enum class CardMasteryFilter {
+        ALL,
+        UNMASTERED,
+        MASTERED,
+    }
+
     data class CardConfig(
         val selectedParts: Set<String> = emptySet(),
-        val onlyUnmastered: Boolean = false,
+        val masteryFilter: CardMasteryFilter = CardMasteryFilter.ALL,
         val isShuffle: Boolean = false,
         val questionCountText: String = "20",
         val isCustomCount: Boolean = false,
@@ -188,13 +195,22 @@ object DataManager {
                 gson.fromJson<Set<String>>(partsJson, type) ?: emptySet()
             } else emptySet()
 
+            val masteryFilterName = prefs.getString(KEY_CARD_MASTERY_FILTER, null)
+            val masteryFilter = if (masteryFilterName != null) {
+                CardMasteryFilter.entries.find { it.name == masteryFilterName } ?: CardMasteryFilter.ALL
+            } else if (prefs.getBoolean(KEY_CARD_ONLY_UNMASTERED, false)) {
+                CardMasteryFilter.UNMASTERED
+            } else {
+                CardMasteryFilter.ALL
+            }
+
             val questionCountText = prefs.getString(KEY_CARD_QUESTION_COUNT, "20") ?: "20"
             val startNoText = prefs.getString(KEY_CARD_START_NO, "1")?.ifBlank { "1" } ?: "1"
             val fallbackEndNo = ((startNoText.toIntOrNull() ?: 1) + (questionCountText.toIntOrNull()?.coerceAtLeast(1) ?: 20) - 1).toString()
 
             CardConfig(
                 selectedParts = parts,
-                onlyUnmastered = prefs.getBoolean(KEY_CARD_ONLY_UNMASTERED, false),
+                masteryFilter = masteryFilter,
                 isShuffle = prefs.getBoolean(KEY_CARD_SHUFFLE, false),
                 questionCountText = questionCountText,
                 isCustomCount = prefs.getBoolean(KEY_CARD_IS_CUSTOM, false),
@@ -209,7 +225,8 @@ object DataManager {
         try {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
                 putString(KEY_CARD_PARTS, gson.toJson(config.selectedParts))
-                putBoolean(KEY_CARD_ONLY_UNMASTERED, config.onlyUnmastered)
+                putString(KEY_CARD_MASTERY_FILTER, config.masteryFilter.name)
+                putBoolean(KEY_CARD_ONLY_UNMASTERED, config.masteryFilter == CardMasteryFilter.UNMASTERED)
                 putBoolean(KEY_CARD_SHUFFLE, config.isShuffle)
                 putString(KEY_CARD_QUESTION_COUNT, config.questionCountText)
                 putBoolean(KEY_CARD_IS_CUSTOM, config.isCustomCount)

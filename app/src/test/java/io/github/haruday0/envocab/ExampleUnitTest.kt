@@ -139,7 +139,7 @@ class ExampleUnitTest {
         val filteredRange = filterCardItems(
             items = items,
             selectedParts = setOf("1", "2"),
-            onlyUnmastered = false,
+            masteryFilter = DataManager.CardMasteryFilter.ALL,
             startNo = 20,
             endNo = 40,
         )
@@ -148,7 +148,7 @@ class ExampleUnitTest {
         val sequentialSession = buildCardSessionItems(
             items = items,
             selectedParts = setOf("1", "2"),
-            onlyUnmastered = true,
+            masteryFilter = DataManager.CardMasteryFilter.UNMASTERED,
             startNo = 20,
             endNo = 40,
             isShuffle = false,
@@ -156,10 +156,21 @@ class ExampleUnitTest {
         )
         assertEquals(listOf(30, 40), sequentialSession.map { it.no })
 
+        val masteredOnlySession = buildCardSessionItems(
+            items = items,
+            selectedParts = setOf("1", "2"),
+            masteryFilter = DataManager.CardMasteryFilter.MASTERED,
+            startNo = 1,
+            endNo = 100,
+            isShuffle = false,
+            count = 10,
+        )
+        assertEquals(listOf(20), masteredOnlySession.map { it.no })
+
         val shuffledSession = buildCardSessionItems(
             items = items,
             selectedParts = setOf("2"),
-            onlyUnmastered = false,
+            masteryFilter = DataManager.CardMasteryFilter.ALL,
             startNo = 999,
             endNo = 999,
             isShuffle = true,
@@ -247,7 +258,7 @@ class ExampleUnitTest {
         val onlyUnseen = buildCardSessionItems(
             items = items,
             selectedParts = setOf("1"),
-            onlyUnmastered = false,
+            masteryFilter = DataManager.CardMasteryFilter.ALL,
             startNo = 1,
             endNo = 5,
             isShuffle = true,
@@ -259,7 +270,7 @@ class ExampleUnitTest {
         val unseenPlusRefill = buildCardSessionItems(
             items = items,
             selectedParts = setOf("1"),
-            onlyUnmastered = false,
+            masteryFilter = DataManager.CardMasteryFilter.ALL,
             startNo = 1,
             endNo = 5,
             isShuffle = true,

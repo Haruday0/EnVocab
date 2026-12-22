@@ -42,6 +42,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -154,13 +155,18 @@ internal fun parseExampleAndTranslation(
 internal fun filterCardItems(
     items: List<VocabItem>,
     selectedParts: Set<String>,
-    onlyUnmastered: Boolean,
+    masteryFilter: DataManager.CardMasteryFilter = DataManager.CardMasteryFilter.ALL,
     startNo: Int? = null,
     endNo: Int? = null,
 ): List<VocabItem> {
     return items.filter {
+        val matchesMastery = when (masteryFilter) {
+            DataManager.CardMasteryFilter.ALL -> true
+            DataManager.CardMasteryFilter.UNMASTERED -> !it.isMastered
+            DataManager.CardMasteryFilter.MASTERED -> it.isMastered
+        }
         (it.part in selectedParts) &&
-            (!onlyUnmastered || !it.isMastered) &&
+            matchesMastery &&
             (startNo == null || it.no >= startNo) &&
             (endNo == null || it.no <= endNo)
     }
@@ -172,7 +178,7 @@ internal fun filterCardItems(
 internal fun buildCardSessionItems(
     items: List<VocabItem>,
     selectedParts: Set<String>,
-    onlyUnmastered: Boolean,
+    masteryFilter: DataManager.CardMasteryFilter = DataManager.CardMasteryFilter.ALL,
     startNo: Int,
     endNo: Int? = null,
     isShuffle: Boolean,
@@ -182,7 +188,7 @@ internal fun buildCardSessionItems(
     val filtered = filterCardItems(
         items = items,
         selectedParts = selectedParts,
-        onlyUnmastered = onlyUnmastered,
+        masteryFilter = masteryFilter,
         startNo = if (isShuffle) null else startNo,
         endNo = if (isShuffle) null else endNo,
     )
@@ -244,7 +250,7 @@ fun CardSetupScreen(
             }
         )
     }
-    var onlyUnmastered by remember { mutableStateOf(savedConfig.onlyUnmastered) }
+    var masteryFilter by remember { mutableStateOf(savedConfig.masteryFilter) }
     var isShuffle by remember { mutableStateOf(savedConfig.isShuffle) }
     var startNoText by remember { mutableStateOf(savedConfig.startNoText) }
     var endNoText by remember { mutableStateOf(savedConfig.endNoText) }
@@ -279,7 +285,7 @@ fun CardSetupScreen(
     // 設定変更時の永続化
     LaunchedEffect(
         selectedParts,
-        onlyUnmastered,
+        masteryFilter,
         isShuffle,
         isCustomCount,
         selectedPreset,
@@ -295,7 +301,7 @@ fun CardSetupScreen(
             context,
             DataManager.CardConfig(
                 selectedParts = selectedParts,
-                onlyUnmastered = onlyUnmastered,
+                masteryFilter = masteryFilter,
                 isShuffle = isShuffle,
                 questionCountText = countStr,
                 isCustomCount = isCustomCount,
@@ -349,11 +355,11 @@ fun CardSetupScreen(
         } else {
             val startNo = startNoText.toIntOrNull() ?: 1
             val endNo = endNoText.toIntOrNull() ?: (startNo + effectiveCount - 1)
-            val matchingCount = remember(items, selectedParts, onlyUnmastered, startNo, endNo, isShuffle) {
+            val matchingCount = remember(items, selectedParts, masteryFilter, startNo, endNo, isShuffle) {
                 filterCardItems(
                     items = items,
                     selectedParts = selectedParts,
-                    onlyUnmastered = onlyUnmastered,
+                    masteryFilter = masteryFilter,
                     startNo = if (isShuffle) null else startNo,
                     endNo = if (isShuffle) null else endNo,
                 ).size
@@ -408,28 +414,46 @@ fun CardSetupScreen(
                         if (minNo != null && maxNo != null) minNo to maxNo else null
                     }
 
+                    Text("出題対象", style = MaterialTheme.typography.titleMedium)
+
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val filterOptions = listOf(
+                            DataManager.CardMasteryFilter.ALL to "すべて",
+                            DataManager.CardMasteryFilter.UNMASTERED to "未習得",
+                            DataManager.CardMasteryFilter.MASTERED to "習得済み",
+                        )
+                        filterOptions.forEach { (filter, label) ->
+                            val isSelected = masteryFilter == filter
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { masteryFilter = filter },
+                                label = { Text(label) },
+                                leadingIcon = if (isSelected) {
+                                    {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_check),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(FilterChipDefaults.IconSize),
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+                    }
+
                     Column(
                         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         SegmentedListItem(
-                            onClick = { onlyUnmastered = !onlyUnmastered },
-                            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3),
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ListItemDefaults.segmentedColors(
-                                containerColor = cardContainerColor()
-                            ),
-                            supportingContent = { Text("覚えた単語を除外します") },
-                            trailingContent = {
-                                Switch(checked = onlyUnmastered, onCheckedChange = { onlyUnmastered = it })
-                            }
-                        ) {
-                            Text("未習得の単語のみ")
-                        }
-
-                        SegmentedListItem(
                             onClick = { isShuffle = !isShuffle },
-                            shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3),
+                            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
                             modifier = Modifier.fillMaxWidth(),
                             colors = ListItemDefaults.segmentedColors(
                                 containerColor = cardContainerColor()
@@ -444,7 +468,7 @@ fun CardSetupScreen(
 
                         SegmentedListItem(
                             onClick = { onAudioEnabledChange(!isAudioEnabled) },
-                            shapes = ListItemDefaults.segmentedShapes(index = 2, count = 3),
+                            shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
                             modifier = Modifier.fillMaxWidth(),
                             colors = ListItemDefaults.segmentedColors(
                                 containerColor = cardContainerColor()
@@ -622,7 +646,7 @@ fun CardSetupScreen(
                                     filterCardItems(
                                         items = items,
                                         selectedParts = selectedParts,
-                                        onlyUnmastered = onlyUnmastered,
+                                        masteryFilter = masteryFilter,
                                     ).mapTo(mutableSetOf()) { it.id }
                                 } else {
                                     emptySet()
@@ -630,7 +654,7 @@ fun CardSetupScreen(
                                 val filtered = buildCardSessionItems(
                                     items = items,
                                     selectedParts = selectedParts,
-                                    onlyUnmastered = onlyUnmastered,
+                                    masteryFilter = masteryFilter,
                                     startNo = startNo,
                                     endNo = endNo,
                                     isShuffle = isShuffle,
