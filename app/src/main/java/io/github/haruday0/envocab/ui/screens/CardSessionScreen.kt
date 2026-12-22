@@ -2,14 +2,19 @@ package io.github.haruday0.envocab.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -30,8 +35,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
@@ -69,6 +80,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -254,8 +269,12 @@ fun CardSetupScreen(
     }
     var masteryFilter by remember { mutableStateOf(savedConfig.masteryFilter) }
     var isShuffle by remember { mutableStateOf(savedConfig.isShuffle) }
-    var startNoText by remember { mutableStateOf(savedConfig.startNoText) }
-    var endNoText by remember { mutableStateOf(savedConfig.endNoText) }
+    val startNoState = rememberTextFieldState(initialText = savedConfig.startNoText)
+    val endNoState = rememberTextFieldState(initialText = savedConfig.endNoText)
+    val startNoText = startNoState.text.toString()
+    val endNoText = endNoState.text.toString()
+    var isStartNoFocused by remember { mutableStateOf(false) }
+    var isEndNoFocused by remember { mutableStateOf(false) }
 
     val effectiveCount = if (isCustomCount) {
         customCountText.toIntOrNull()?.coerceAtLeast(1) ?: 20
@@ -265,21 +284,25 @@ fun CardSetupScreen(
 
     val syncEndNoFromCount = { count: Int ->
         val start = startNoText.toIntOrNull() ?: 1
-        endNoText = computeCardEndNo(start, count).toString()
+        endNoState.setTextAndPlaceCursorAtEnd(computeCardEndNo(start, count).toString())
     }
-    val onStartNoChange = { value: String ->
-        if (value.all(Char::isDigit) && value.length <= 5) {
-            startNoText = value
-            value.toIntOrNull()?.let { start ->
-                endNoText = computeCardEndNo(start, effectiveCount).toString()
+    LaunchedEffect(startNoText, isStartNoFocused, effectiveCount) {
+        if (isStartNoFocused) {
+            startNoText.toIntOrNull()?.let { start ->
+                val computed = computeCardEndNo(start, effectiveCount).toString()
+                if (endNoState.text.toString() != computed) {
+                    endNoState.setTextAndPlaceCursorAtEnd(computed)
+                }
             }
         }
     }
-    val onEndNoChange = { value: String ->
-        if (value.all(Char::isDigit) && value.length <= 5) {
-            endNoText = value
-            value.toIntOrNull()?.let { end ->
-                startNoText = computeCardStartNo(end, effectiveCount).toString()
+    LaunchedEffect(endNoText, isEndNoFocused, effectiveCount) {
+        if (isEndNoFocused) {
+            endNoText.toIntOrNull()?.let { end ->
+                val computed = computeCardStartNo(end, effectiveCount).toString()
+                if (startNoState.text.toString() != computed) {
+                    startNoState.setTextAndPlaceCursorAtEnd(computed)
+                }
             }
         }
     }
@@ -513,9 +536,10 @@ fun CardSetupScreen(
                         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
                         modifier = Modifier.fillMaxWidth()
                     ) {
+                        val shuffleBlockCount = if (isShuffle) 1 else 2
                         SegmentedListItem(
                             onClick = { isShuffle = !isShuffle },
-                            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
+                            shapes = ListItemDefaults.segmentedShapes(index = 0, count = shuffleBlockCount),
                             modifier = Modifier.fillMaxWidth(),
                             colors = ListItemDefaults.segmentedColors(
                                 containerColor = cardContainerColor()
@@ -528,96 +552,96 @@ fun CardSetupScreen(
                             Text("ランダム出題")
                         }
 
-                        SegmentedListItem(
-                            onClick = { onAudioEnabledChange(!isAudioEnabled) },
-                            shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ListItemDefaults.segmentedColors(
-                                containerColor = cardContainerColor()
-                            ),
-                            supportingContent = { Text("単語や意味を自動で読み上げます") },
-                            trailingContent = {
-                                Switch(checked = isAudioEnabled, onCheckedChange = onAudioEnabledChange)
-                            }
+                        AnimatedVisibility(
+                            visible = !isShuffle,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut(),
                         ) {
-                            Text("音声を再生")
+                            val bottomShape = ListItemDefaults.segmentedShapes(index = 1, count = 2).shape
+                            Surface(
+                                color = cardContainerColor(),
+                                shape = bottomShape,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "出題番号",
+                                            style = MaterialTheme.typography.titleSmall,
+                                        )
+                                        if (rangeInSelectedParts != null) {
+                                            val (minNo, maxNo) = rangeInSelectedParts
+                                            Text(
+                                                text = "No. $minNo 〜 $maxNo",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        CardNumberInputBox(
+                                            state = startNoState,
+                                            label = "最初",
+                                            placeholder = "1",
+                                            imeAction = ImeAction.Next,
+                                            onFocusChanged = { isStartNoFocused = it },
+                                            onKeyboardAction = {},
+                                            modifier = Modifier.weight(1f),
+                                        )
+
+                                        Box(
+                                            modifier = Modifier.height(60.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = "〜",
+                                                style = MaterialTheme.typography.titleLarge,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+
+                                        CardNumberInputBox(
+                                            state = endNoState,
+                                            label = "最後",
+                                            placeholder = effectiveCount.toString(),
+                                            imeAction = ImeAction.Done,
+                                            onFocusChanged = { isEndNoFocused = it },
+                                            onKeyboardAction = { focusManager.clearFocus() },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
-                    if (!isShuffle) {
-                        Text(
-                            text = "出題番号",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                OutlinedTextField(
-                                    value = startNoText,
-                                    onValueChange = onStartNoChange,
-                                    label = { Text("最初", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    placeholder = { Text("1") },
-                                    prefix = {
-                                        Text(
-                                            "No. ",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    },
-                                    keyboardOptions = KeyboardOptions(
-                                        keyboardType = KeyboardType.Number,
-                                        imeAction = ImeAction.Next
-                                    ),
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f),
-                                    shape = MaterialTheme.shapes.medium
-                                )
-
-                                Text(
-                                    text = "〜",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-
-                                OutlinedTextField(
-                                    value = endNoText,
-                                    onValueChange = onEndNoChange,
-                                    label = { Text("最後", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    placeholder = { Text(effectiveCount.toString()) },
-                                    prefix = {
-                                        Text(
-                                            "No. ",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    },
-                                    keyboardOptions = KeyboardOptions(
-                                        keyboardType = KeyboardType.Number,
-                                        imeAction = ImeAction.Done
-                                    ),
-                                    keyboardActions = KeyboardActions(
-                                        onDone = { focusManager.clearFocus() }
-                                    ),
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f),
-                                    shape = MaterialTheme.shapes.medium
-                                )
-                            }
-
-                            if (rangeInSelectedParts != null) {
-                                val (minNo, maxNo) = rangeInSelectedParts
-                                Text(
-                                    text = "選択中の範囲: No. $minNo 〜 $maxNo",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(start = 16.dp)
-                                )
-                            }
+                    SegmentedListItem(
+                        onClick = { onAudioEnabledChange(!isAudioEnabled) },
+                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ListItemDefaults.segmentedColors(
+                            containerColor = cardContainerColor()
+                        ),
+                        supportingContent = { Text("単語や意味を自動で読み上げます") },
+                        trailingContent = {
+                            Switch(checked = isAudioEnabled, onCheckedChange = onAudioEnabledChange)
                         }
+                    ) {
+                        Text("音声を再生")
                     }
                 }
 
@@ -1186,6 +1210,94 @@ fun CardPlayScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CardNumberInputBox(
+    state: TextFieldState,
+    label: String,
+    placeholder: String,
+    imeAction: ImeAction,
+    onFocusChanged: (Boolean) -> Unit,
+    onKeyboardAction: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val containerColor = if (isFocused) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHighest
+    }
+    val borderColor = if (isFocused) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        Color.Transparent
+    }
+    val textColor = if (isFocused) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        BasicTextField(
+            state = state,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(containerColor)
+                .border(width = 2.dp, color = borderColor, shape = RoundedCornerShape(12.dp))
+                .onFocusChanged { focusState ->
+                    isFocused = focusState.isFocused
+                    onFocusChanged(focusState.isFocused)
+                },
+            textStyle = MaterialTheme.typography.headlineSmall.copy(
+                color = textColor,
+                textAlign = TextAlign.Center,
+            ),
+            lineLimits = TextFieldLineLimits.SingleLine,
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            inputTransformation = {
+                val filtered = asCharSequence().filter(Char::isDigit).take(5)
+                if (filtered.toString() != asCharSequence().toString()) {
+                    replace(0, length, filtered.toString())
+                }
+            },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = imeAction,
+            ),
+            onKeyboardAction = { onKeyboardAction() },
+            decorator = { innerTextField ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (state.text.isEmpty()) {
+                        Text(
+                            text = placeholder,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    innerTextField()
+                }
+            },
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
