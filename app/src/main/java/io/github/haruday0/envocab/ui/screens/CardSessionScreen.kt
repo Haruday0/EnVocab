@@ -2,14 +2,11 @@ package io.github.haruday0.envocab.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -46,6 +43,8 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -108,6 +107,7 @@ import io.github.haruday0.envocab.ui.components.VocabItemRow
 import io.github.haruday0.envocab.ui.components.cardContainerColor
 import io.github.haruday0.envocab.ui.components.cardInsetContainerColor
 import io.github.haruday0.envocab.ui.components.screenBackgroundColor
+import io.github.haruday0.envocab.ui.components.starAccentColor
 import io.github.haruday0.envocab.ui.theme.EnVocabTheme
 import io.github.haruday0.envocab.ui.theme.ThemePreviews
 
@@ -181,6 +181,7 @@ internal fun filterCardItems(
             DataManager.CardMasteryFilter.ALL -> true
             DataManager.CardMasteryFilter.UNMASTERED -> !it.isMastered
             DataManager.CardMasteryFilter.MASTERED -> it.isMastered
+            DataManager.CardMasteryFilter.STARRED -> it.isStarred
         }
         (it.part in selectedParts) &&
             matchesMastery &&
@@ -201,6 +202,7 @@ internal fun buildCardSessionItems(
     isShuffle: Boolean,
     count: Int,
     shuffleSeenIds: Set<String> = emptySet(),
+    avoidRepeatInShuffle: Boolean = true,
 ): List<VocabItem> {
     val filtered = filterCardItems(
         items = items,
@@ -210,8 +212,12 @@ internal fun buildCardSessionItems(
         endNo = if (isShuffle) null else endNo,
     )
     return if (isShuffle) {
-        val (seen, unseen) = filtered.partition { it.id in shuffleSeenIds }
-        (unseen.shuffled() + seen.shuffled()).take(count)
+        if (avoidRepeatInShuffle && shuffleSeenIds.isNotEmpty()) {
+            val (seen, unseen) = filtered.partition { it.id in shuffleSeenIds }
+            (unseen.shuffled() + seen.shuffled()).take(count)
+        } else {
+            filtered.shuffled().take(count)
+        }
     } else {
         filtered.sortedBy { it.no }
     }
@@ -269,6 +275,7 @@ fun CardSetupScreen(
     }
     var masteryFilter by remember { mutableStateOf(savedConfig.masteryFilter) }
     var isShuffle by remember { mutableStateOf(savedConfig.isShuffle) }
+    var avoidRepeatInShuffle by remember { mutableStateOf(savedConfig.avoidRepeatInShuffle) }
     val startNoState = rememberTextFieldState(initialText = savedConfig.startNoText)
     val endNoState = rememberTextFieldState(initialText = savedConfig.endNoText)
     val startNoText = startNoState.text.toString()
@@ -312,6 +319,7 @@ fun CardSetupScreen(
         selectedParts,
         masteryFilter,
         isShuffle,
+        avoidRepeatInShuffle,
         isCustomCount,
         selectedPreset,
         customCountText,
@@ -328,6 +336,7 @@ fun CardSetupScreen(
                 selectedParts = selectedParts,
                 masteryFilter = masteryFilter,
                 isShuffle = isShuffle,
+                avoidRepeatInShuffle = avoidRepeatInShuffle,
                 questionCountText = countStr,
                 isCustomCount = isCustomCount,
                 startNoText = safeStart,
@@ -448,6 +457,7 @@ fun CardSetupScreen(
                             DataManager.CardMasteryFilter.ALL to "すべて",
                             DataManager.CardMasteryFilter.UNMASTERED to "未習得",
                             DataManager.CardMasteryFilter.MASTERED to "習得済み",
+                            DataManager.CardMasteryFilter.STARRED to "スター",
                         )
                         filterOptions.forEachIndexed { index, (filter, label) ->
                             SegmentedButton(
@@ -457,7 +467,8 @@ fun CardSetupScreen(
                                     index = index,
                                     count = filterOptions.size,
                                 ),
-                                label = { Text(label, maxLines = 1) },
+                                icon = {},
+                                label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             )
                         }
                     }
@@ -536,10 +547,9 @@ fun CardSetupScreen(
                         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        val shuffleBlockCount = if (isShuffle) 1 else 2
                         SegmentedListItem(
                             onClick = { isShuffle = !isShuffle },
-                            shapes = ListItemDefaults.segmentedShapes(index = 0, count = shuffleBlockCount),
+                            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
                             modifier = Modifier.fillMaxWidth(),
                             colors = ListItemDefaults.segmentedColors(
                                 containerColor = cardContainerColor()
@@ -552,77 +562,96 @@ fun CardSetupScreen(
                             Text("ランダム出題")
                         }
 
-                        AnimatedVisibility(
-                            visible = !isShuffle,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
-                            val bottomShape = ListItemDefaults.segmentedShapes(index = 1, count = 2).shape
-                            Surface(
-                                color = cardContainerColor(),
-                                shape = bottomShape,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = "出題番号",
-                                            style = MaterialTheme.typography.titleSmall,
+                        AnimatedContent(
+                            targetState = isShuffle,
+                            label = "shuffleSubOption",
+                        ) { targetShuffle ->
+                            if (targetShuffle) {
+                                SegmentedListItem(
+                                    onClick = { avoidRepeatInShuffle = !avoidRepeatInShuffle },
+                                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = ListItemDefaults.segmentedColors(
+                                        containerColor = cardContainerColor()
+                                    ),
+                                    supportingContent = { Text("未出題の単語を優先して出題します") },
+                                    trailingContent = {
+                                        Switch(
+                                            checked = avoidRepeatInShuffle,
+                                            onCheckedChange = { avoidRepeatInShuffle = it },
                                         )
-                                        if (rangeInSelectedParts != null) {
-                                            val (minNo, maxNo) = rangeInSelectedParts
-                                            Text(
-                                                text = "No. $minNo 〜 $maxNo",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
                                     }
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalAlignment = Alignment.Top,
+                                ) {
+                                    Text("1周するまで重複しない")
+                                }
+                            } else {
+                                val bottomShape = ListItemDefaults.segmentedShapes(index = 1, count = 2).shape
+                                Surface(
+                                    color = cardContainerColor(),
+                                    shape = bottomShape,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
-                                        CardNumberInputBox(
-                                            state = startNoState,
-                                            label = "最初",
-                                            placeholder = "1",
-                                            imeAction = ImeAction.Next,
-                                            onFocusChanged = { isStartNoFocused = it },
-                                            onKeyboardAction = {},
-                                            modifier = Modifier.weight(1f),
-                                        )
-
-                                        Box(
-                                            modifier = Modifier.height(60.dp),
-                                            contentAlignment = Alignment.Center,
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Text(
-                                                text = "〜",
-                                                style = MaterialTheme.typography.titleLarge,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                text = "出題番号",
+                                                style = MaterialTheme.typography.titleSmall,
                                             )
+                                            if (rangeInSelectedParts != null) {
+                                                val (minNo, maxNo) = rangeInSelectedParts
+                                                Text(
+                                                    text = "No. $minNo 〜 $maxNo",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
                                         }
 
-                                        CardNumberInputBox(
-                                            state = endNoState,
-                                            label = "最後",
-                                            placeholder = effectiveCount.toString(),
-                                            imeAction = ImeAction.Done,
-                                            onFocusChanged = { isEndNoFocused = it },
-                                            onKeyboardAction = { focusManager.clearFocus() },
-                                            modifier = Modifier.weight(1f),
-                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = Alignment.Top,
+                                        ) {
+                                            CardNumberInputBox(
+                                                state = startNoState,
+                                                label = "最初",
+                                                placeholder = "1",
+                                                imeAction = ImeAction.Next,
+                                                onFocusChanged = { isStartNoFocused = it },
+                                                onKeyboardAction = {},
+                                                modifier = Modifier.weight(1f),
+                                            )
+
+                                            Box(
+                                                modifier = Modifier.height(60.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    text = "〜",
+                                                    style = MaterialTheme.typography.titleLarge,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+
+                                            CardNumberInputBox(
+                                                state = endNoState,
+                                                label = "最後",
+                                                placeholder = effectiveCount.toString(),
+                                                imeAction = ImeAction.Done,
+                                                onFocusChanged = { isEndNoFocused = it },
+                                                onKeyboardAction = { focusManager.clearFocus() },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -667,7 +696,8 @@ fun CardSetupScreen(
 
                         Button(
                             onClick = {
-                                val scopeItemIds = if (isShuffle) {
+                                val trackShuffleDeck = isShuffle && avoidRepeatInShuffle
+                                val scopeItemIds = if (trackShuffleDeck) {
                                     filterCardItems(
                                         items = items,
                                         selectedParts = selectedParts,
@@ -685,10 +715,11 @@ fun CardSetupScreen(
                                     isShuffle = isShuffle,
                                     count = effectiveCount,
                                     shuffleSeenIds = shuffleSeenIds,
+                                    avoidRepeatInShuffle = avoidRepeatInShuffle,
                                 )
 
                                 if (filtered.isNotEmpty()) {
-                                    onStartSession(filtered, isShuffle, scopeItemIds)
+                                    onStartSession(filtered, trackShuffleDeck, scopeItemIds)
                                 }
                             },
                             modifier = Modifier
@@ -725,6 +756,7 @@ fun CardPlayScreen(
     onToggleAudio: (Boolean) -> Unit = {},
     onPlayAudio: (Int, String) -> Unit,
     onToggleMastered: (VocabItem, Boolean) -> Unit,
+    onToggleStarred: (VocabItem, Boolean) -> Unit = { _, _ -> },
     onCardReviewed: (VocabItem) -> Unit = {},
     onDismiss: () -> Unit
 ) {
@@ -870,6 +902,13 @@ fun CardPlayScreen(
                         }
                         selectedItemForDetail = selectedItemForDetail?.copy(isMastered = isMastered)
                     },
+                    onToggleStarred = { item, isStarred ->
+                        onToggleStarred(item, isStarred)
+                        currentItems = currentItems.map {
+                            if (it.id == item.id) it.copy(isStarred = isStarred) else it
+                        }
+                        selectedItemForDetail = selectedItemForDetail?.copy(isStarred = isStarred)
+                    },
                     onPlayAudio = { item, lang ->
                         onPlayAudio(item.no, lang)
                     }
@@ -932,6 +971,25 @@ fun CardPlayScreen(
                         }
                     },
                     actions = {
+                        IconButton(
+                            onClick = {
+                                val nextStarred = !currentItem.isStarred
+                                onToggleStarred(currentItem, nextStarred)
+                                currentItems = currentItems.toMutableList().also {
+                                    it[currentIndex] = it[currentIndex].copy(isStarred = nextStarred)
+                                }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = if (currentItem.isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                                contentDescription = if (currentItem.isStarred) "スターを外す" else "スターを付ける",
+                                tint = if (currentItem.isStarred) {
+                                    starAccentColor()
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
                         IconButton(onClick = { onToggleAudio(!isAudioEnabled) }) {
                             if (isAudioEnabled) {
                                 Icon(

@@ -37,6 +37,7 @@ object DataManager {
     private const val KEY_CARD_ONLY_UNMASTERED = "card_only_unmastered"
     private const val KEY_CARD_MASTERY_FILTER = "card_mastery_filter"
     private const val KEY_CARD_SHUFFLE = "card_shuffle"
+    private const val KEY_CARD_AVOID_REPEAT = "card_avoid_repeat"
     private const val KEY_CARD_QUESTION_COUNT = "card_question_count"
     private const val KEY_CARD_IS_CUSTOM = "card_is_custom"
     private const val KEY_CARD_START_NO = "card_start_no"
@@ -173,12 +174,14 @@ object DataManager {
         ALL,
         UNMASTERED,
         MASTERED,
+        STARRED,
     }
 
     data class CardConfig(
         val selectedParts: Set<String> = emptySet(),
         val masteryFilter: CardMasteryFilter = CardMasteryFilter.ALL,
         val isShuffle: Boolean = false,
+        val avoidRepeatInShuffle: Boolean = true,
         val questionCountText: String = "20",
         val isCustomCount: Boolean = false,
         val startNoText: String = "1",
@@ -212,6 +215,7 @@ object DataManager {
                 selectedParts = parts,
                 masteryFilter = masteryFilter,
                 isShuffle = prefs.getBoolean(KEY_CARD_SHUFFLE, false),
+                avoidRepeatInShuffle = prefs.getBoolean(KEY_CARD_AVOID_REPEAT, true),
                 questionCountText = questionCountText,
                 isCustomCount = prefs.getBoolean(KEY_CARD_IS_CUSTOM, false),
                 startNoText = startNoText,
@@ -228,6 +232,7 @@ object DataManager {
                 putString(KEY_CARD_MASTERY_FILTER, config.masteryFilter.name)
                 putBoolean(KEY_CARD_ONLY_UNMASTERED, config.masteryFilter == CardMasteryFilter.UNMASTERED)
                 putBoolean(KEY_CARD_SHUFFLE, config.isShuffle)
+                putBoolean(KEY_CARD_AVOID_REPEAT, config.avoidRepeatInShuffle)
                 putString(KEY_CARD_QUESTION_COUNT, config.questionCountText)
                 putBoolean(KEY_CARD_IS_CUSTOM, config.isCustomCount)
                 val safeStart = config.startNoText.ifBlank { "1" }
@@ -527,6 +532,7 @@ object DataManager {
                         id = existing.id,
                         isMastered = existing.isMastered,
                         reviewCount = existing.reviewCount,
+                        isStarred = existing.isStarred,
                     )
                 )
                 updatedCount++

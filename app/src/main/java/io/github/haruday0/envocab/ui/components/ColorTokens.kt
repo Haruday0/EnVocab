@@ -43,3 +43,44 @@ fun cardInsetContainerColor(): Color =
 @Composable
 fun searchEmptyBadgeShape(): Shape =
     MaterialShapes.Cookie9Sided.toShape()
+
+/**
+ * スター付き単語のアクセントカラー
+ */
+@Composable
+fun starAccentColor(): Color =
+    if (isSystemInDarkTheme()) Color(0xFFFBBF24) else Color(0xFFD97706)
+
+/**
+ * 単語ごとの学習回数ドーナツグラフ用の配色（0回はグレー、1回以上は8色パレットを循環）
+ */
+@Composable
+fun reviewCountSegmentColor(reviewCount: Int): Color {
+    if (reviewCount <= 0) {
+        return MaterialTheme.colorScheme.outlineVariant
+    }
+    val palette = if (isSystemInDarkTheme()) {
+        listOf(
+            Color(0xFF60A5FA),
+            Color(0xFF34D399),
+            Color(0xFFFBBF24),
+            Color(0xFFA78BFA),
+            Color(0xFFF472B6),
+            Color(0xFF2DD4BF),
+            Color(0xFFFB923C),
+            Color(0xFF818CF8),
+        )
+    } else {
+        listOf(
+            Color(0xFF2563EB),
+            Color(0xFF059669),
+            Color(0xFFD97706),
+            Color(0xFF7C3AED),
+            Color(0xFFDB2777),
+            Color(0xFF0D9488),
+            Color(0xFFEA580C),
+            Color(0xFF4F46E5),
+        )
+    }
+    return palette[(reviewCount - 1) % palette.size]
+}

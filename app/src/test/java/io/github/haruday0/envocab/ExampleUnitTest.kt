@@ -4,7 +4,9 @@ import io.github.haruday0.envocab.audio.extractJapaneseSpeechText
 import io.github.haruday0.envocab.data.DataManager
 import io.github.haruday0.envocab.model.VocabItem
 import io.github.haruday0.envocab.ui.screens.ExampleSentence
+import io.github.haruday0.envocab.ui.screens.ReviewCountBucket
 import io.github.haruday0.envocab.ui.screens.buildCardSessionItems
+import io.github.haruday0.envocab.ui.screens.calculateReviewCountDistribution
 import io.github.haruday0.envocab.ui.screens.computeCardEndNo
 import io.github.haruday0.envocab.ui.screens.computeCardStartNo
 import io.github.haruday0.envocab.ui.screens.filterCardItems
@@ -61,7 +63,7 @@ class ExampleUnitTest {
     @Test
     fun mergeItems_preservesMasteredStatusAndExistingItems() {
         val existingItems = listOf(
-            VocabItem(id = "item1", bookId = "b1", no = 1, part = "1", word = "apple", meaning = "りんご", isMastered = true, reviewCount = 5),
+            VocabItem(id = "item1", bookId = "b1", no = 1, part = "1", word = "apple", meaning = "りんご", isMastered = true, reviewCount = 5, isStarred = true),
             VocabItem(id = "item2", bookId = "b1", no = 2, part = "1", word = "banana", meaning = "バナナ", isMastered = false),
             VocabItem(id = "other1", bookId = "b2", no = 1, part = "1", word = "car", meaning = "車", isMastered = true)
         )
@@ -82,12 +84,13 @@ class ExampleUnitTest {
         assertEquals(1, result.updatedCount)
         assertEquals(1, result.addedCount)
 
-        // apple の検証: 意味が更新され、isMastered=true, reviewCount=5 と元の id が引き継がれていること
+        // apple の検証: 意味が更新され、isMastered=true, reviewCount=5, isStarred=true と元の id が引き継がれていること
         val apple = b1Items.find { it.word == "apple" }!!
         assertEquals("item1", apple.id)
         assertEquals("リンゴ（林檎）", apple.meaning)
         assertEquals(true, apple.isMastered)
         assertEquals(5, apple.reviewCount)
+        assertEquals(true, apple.isStarred)
         assertEquals("果物", apple.group)
 
         // orange の検証: 新規追加
@@ -96,6 +99,7 @@ class ExampleUnitTest {
         assertEquals("オレンジ", orange.meaning)
         assertEquals(false, orange.isMastered)
         assertEquals(0, orange.reviewCount)
+        assertEquals(false, orange.isStarred)
 
         // banana の検証: CSV にないが保持されていること
         val banana = b1Items.find { it.word == "banana" }!!
@@ -299,5 +303,93 @@ class ExampleUnitTest {
             scopeIds = scopeIds,
         )
         assertEquals(setOf("other_part_99"), afterThird)
+    }
+
+    @Test
+    fun buildCardSessionItems_starredFilterSelectsOnlyStarredItems() {
+        val items = listOf(
+            VocabItem(id = "1", bookId = "b1", no = 1, part = "1", word = "a", meaning = "A", isStarred = true),
+            VocabItem(id = "2", bookId = "b1", no = 2, part = "1", word = "b", meaning = "B", isStarred = false),
+            VocabItem(id = "3", bookId = "b1", no = 3, part = "2", word = "c", meaning = "C", isMastered = true, isStarred = true),
+            VocabItem(id = "4", bookId = "b1", no = 4, part = "2", word = "d", meaning = "D", isMastered = true, isStarred = false),
+        )
+
+        val sequential = buildCardSessionItems(
+            items = items,
+            selectedParts = setOf("1", "2"),
+            masteryFilter = DataManager.CardMasteryFilter.STARRED,
+            startNo = 1,
+            endNo = 10,
+            isShuffle = false,
+            count = 10,
+        )
+        assertEquals(listOf("1", "3"), sequential.map { it.id })
+
+        val shuffled = buildCardSessionItems(
+            items = items,
+            selectedParts = setOf("1", "2"),
+            masteryFilter = DataManager.CardMasteryFilter.STARRED,
+            startNo = 99,
+            endNo = 99,
+            isShuffle = true,
+            count = 10,
+        )
+        assertEquals(setOf("1", "3"), shuffled.map { it.id }.toSet())
+    }
+
+    @Test
+    fun buildCardSessionItems_shuffleAllowsRepeatWhenAvoidRepeatDisabled() {
+        val items = (1..5).map { idx ->
+            VocabItem(id = "id_$idx", bookId = "b1", no = idx, part = "1", word = "w$idx", meaning = "m$idx")
+        }
+        val seenIds = setOf("id_1", "id_2", "id_3", "id_4")
+
+        val pickedWithAvoidRepeat = (1..20).map {
+            buildCardSessionItems(
+                items = items,
+                selectedParts = setOf("1"),
+                masteryFilter = DataManager.CardMasteryFilter.ALL,
+                startNo = 1,
+                endNo = 5,
+                isShuffle = true,
+                count = 1,
+                shuffleSeenIds = seenIds,
+                avoidRepeatInShuffle = true,
+            ).single().id
+        }
+        assertEquals(true, pickedWithAvoidRepeat.all { it == "id_5" })
+
+        val pickedWithRepeatAllowed = (1..100).map {
+            buildCardSessionItems(
+                items = items,
+                selectedParts = setOf("1"),
+                masteryFilter = DataManager.CardMasteryFilter.ALL,
+                startNo = 1,
+                endNo = 5,
+                isShuffle = true,
+                count = 1,
+                shuffleSeenIds = seenIds,
+                avoidRepeatInShuffle = false,
+            ).single().id
+        }
+        assertEquals(true, pickedWithRepeatAllowed.any { it in seenIds })
+    }
+
+    @Test
+    fun calculateReviewCountDistribution_groupsByBuckets() {
+        val items = listOf(0, 2, 0, 1, 5, 2).mapIndexed { idx, count ->
+            VocabItem(id = "id_$idx", bookId = "b1", no = idx + 1, word = "w$idx", meaning = "m$idx", reviewCount = count)
+        }
+
+        val result = calculateReviewCountDistribution(items)
+        assertEquals(
+            listOf(
+                ReviewCountBucket(0, "0回", 2),
+                ReviewCountBucket(1, "1回", 1),
+                ReviewCountBucket(2, "2回", 2),
+                ReviewCountBucket(5, "5回", 1),
+            ),
+            result,
+        )
     }
 }

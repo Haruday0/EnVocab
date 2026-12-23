@@ -42,7 +42,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +52,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
@@ -66,9 +70,11 @@ import io.github.haruday0.envocab.ui.components.screenBackgroundColor
 import io.github.haruday0.envocab.ui.components.searchEmptyBadgeShape
 import io.github.haruday0.envocab.ui.theme.EnVocabTheme
 import io.github.haruday0.envocab.ui.theme.ThemePreviews
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
@@ -76,12 +82,17 @@ fun SearchScreen(
     items: List<VocabItem>,
     onPlayAudio: (VocabItem, String) -> Unit,
     onToggleMastered: (VocabItem, Boolean) -> Unit = { _, _ -> },
+    onToggleStarred: (VocabItem, Boolean) -> Unit = { _, _ -> },
     onEditItem: (VocabItem) -> Unit,
     onDeleteItem: (VocabItem) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val focusManager = LocalFocusManager.current
+    val imeInsets = WindowInsets.ime
 
 
     val searchFieldState = rememberTextFieldState()
@@ -89,10 +100,11 @@ fun SearchScreen(
     var selectedItemForDetail by remember { mutableStateOf<VocabItem?>(null) }
     var itemToDelete by remember { mutableStateOf<VocabItem?>(null) }
     var searchHistory by remember { mutableStateOf(DataManager.loadSearchHistory(context)) }
+    var pendingOpenJob by remember { mutableStateOf<Job?>(null) }
 
     fun recordSearch(query: String) {
         val trimmed = query.trim()
-        if (trimmed.isNotBlank()) {
+        if (trimmed.isNotBlank() && searchHistory.firstOrNull() != trimmed) {
             val updated = (listOf(trimmed) + searchHistory.filter { it != trimmed }).take(10)
             searchHistory = updated
             DataManager.saveSearchHistory(context, updated)
@@ -133,11 +145,6 @@ fun SearchScreen(
         modifier = Modifier.fillMaxSize(),
         containerColor = screenBackgroundColor(),
         topBar = {
-            val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            val isImeVisible = WindowInsets.ime.getBottom(density) > 0
-            val imeInsets = WindowInsets.ime
-
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = screenBackgroundColor(),
@@ -145,12 +152,13 @@ fun SearchScreen(
                 ),
                 navigationIcon = {
                     IconButton(onClick = {
-                        if (isImeVisible) {
+                        pendingOpenJob?.cancel()
+                        if (imeInsets.getBottom(density) > 0) {
                             keyboardController?.hide()
                             coroutineScope.launch {
-                                kotlinx.coroutines.withTimeoutOrNull(500.milliseconds) {
-                                    androidx.compose.runtime.snapshotFlow { 
-                                        imeInsets.getBottom(density) 
+                                withTimeoutOrNull(500.milliseconds) {
+                                    snapshotFlow {
+                                        imeInsets.getBottom(density)
                                     }.first { it == 0 }
                                 }
                                 onBack()
@@ -212,7 +220,6 @@ fun SearchScreen(
             )
         }
     ) { innerPadding ->
-        val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
         Box(
             modifier = Modifier
                 .padding(innerPadding)
@@ -276,7 +283,19 @@ fun SearchScreen(
                             count = filteredItems.size,
                             onClick = {
                                 recordSearch(searchQuery)
-                                selectedItemForDetail = item
+                                pendingOpenJob?.cancel()
+                                focusManager.clearFocus()
+                                if (imeInsets.getBottom(density) > 0) {
+                                    keyboardController?.hide()
+                                    pendingOpenJob = coroutineScope.launch {
+                                        withTimeoutOrNull(300.milliseconds) {
+                                            snapshotFlow { imeInsets.getBottom(density) }.first { it == 0 }
+                                        }
+                                        selectedItemForDetail = item
+                                    }
+                                } else {
+                                    selectedItemForDetail = item
+                                }
                             }
                         )
                     }
@@ -399,6 +418,7 @@ fun SearchScreen(
         },
         onDelete = { itemToDelete = it },
         onToggleMastered = onToggleMastered,
+        onToggleStarred = onToggleStarred,
         onPlayAudio = onPlayAudio
     )
 

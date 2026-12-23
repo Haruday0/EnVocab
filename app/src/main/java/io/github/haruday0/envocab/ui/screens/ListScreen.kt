@@ -13,6 +13,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -51,6 +54,7 @@ import io.github.haruday0.envocab.ui.components.EmptyBookView
 import io.github.haruday0.envocab.ui.components.VocabItemDetailSheet
 import io.github.haruday0.envocab.ui.components.VocabItemRow
 import io.github.haruday0.envocab.ui.components.screenBackgroundColor
+import io.github.haruday0.envocab.ui.components.starAccentColor
 import io.github.haruday0.envocab.ui.theme.EnVocabTheme
 import io.github.haruday0.envocab.ui.theme.ThemePreviews
 import kotlinx.coroutines.launch
@@ -61,6 +65,7 @@ fun ListScreen(
     items: List<VocabItem>,
     onPlayAudio: (VocabItem, String) -> Unit,
     onToggleMastered: (VocabItem, Boolean) -> Unit = { _, _ -> },
+    onToggleStarred: (VocabItem, Boolean) -> Unit = { _, _ -> },
     onAddItem: () -> Unit,
     onEditItem: (VocabItem) -> Unit,
     onDeleteItem: (VocabItem) -> Unit,
@@ -69,9 +74,13 @@ fun ListScreen(
 ) {
     var selectedItemForDetail by remember { mutableStateOf<VocabItem?>(null) }
     var itemToDelete by remember { mutableStateOf<VocabItem?>(null) }
+    var onlyStarred by remember { mutableStateOf(false) }
 
-    val availableParts = remember(items) {
-        items.map { it.part }.distinct().sortedWith(Comparator { a, b ->
+    val displayedItems = remember(items, onlyStarred) {
+        if (onlyStarred) items.filter { it.isStarred } else items
+    }
+    val availableParts = remember(displayedItems) {
+        displayedItems.map { it.part }.distinct().sortedWith(Comparator { a, b ->
             val numA = a.toIntOrNull()
             val numB = b.toIntOrNull()
             when {
@@ -82,8 +91,8 @@ fun ListScreen(
             }
         })
     }
-    val groupedItemsByPart = remember(items) {
-        items.groupBy { it.part }.mapValues { (_, partItems) ->
+    val groupedItemsByPart = remember(displayedItems) {
+        displayedItems.groupBy { it.part }.mapValues { (_, partItems) ->
             partItems.groupBy { it.group }
         }
     }
@@ -98,6 +107,11 @@ fun ListScreen(
             pagerState.scrollToPage(0)
         }
     }
+    LaunchedEffect(activeBook?.id, onlyStarred, availableParts.size) {
+        if (availableParts.isNotEmpty() && pagerState.currentPage >= availableParts.size) {
+            pagerState.scrollToPage(0)
+        }
+    }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
@@ -108,6 +122,17 @@ fun ListScreen(
             LargeFlexibleTopAppBar(
                 title = { Text("リスト", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 actions = {
+                    IconButton(onClick = { onlyStarred = !onlyStarred }) {
+                        Icon(
+                            imageVector = if (onlyStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                            contentDescription = if (onlyStarred) "すべて表示" else "スター付きのみ表示",
+                            tint = if (onlyStarred) {
+                                starAccentColor()
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
                     IconButton(onClick = onNavigateToSearch) {
                         Icon(
                             painter = painterResource(R.drawable.ic_search),
@@ -151,6 +176,17 @@ fun ListScreen(
                 }
             }
 
+            displayedItems.isEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .padding(innerPadding)
+                        .fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("スター付きの単語がありません", color = MaterialTheme.colorScheme.outline)
+                }
+            }
+
             else -> {
                 Column(
                     modifier = Modifier
@@ -178,9 +214,10 @@ fun ListScreen(
                             }
                         }
 
+                        val safeTabIndex = pagerState.currentPage.coerceIn(0, (availableParts.size - 1).coerceAtLeast(0))
                         if (availableParts.size in 2..4) {
                             PrimaryTabRow(
-                                selectedTabIndex = pagerState.currentPage,
+                                selectedTabIndex = safeTabIndex,
                                 modifier = Modifier.fillMaxWidth(),
                                 containerColor = screenBackgroundColor(),
                                 contentColor = MaterialTheme.colorScheme.primary,
@@ -193,7 +230,7 @@ fun ListScreen(
                             )
                         } else {
                             PrimaryScrollableTabRow(
-                                selectedTabIndex = pagerState.currentPage,
+                                selectedTabIndex = safeTabIndex,
                                 modifier = Modifier.fillMaxWidth(),
                                 containerColor = screenBackgroundColor(),
                                 contentColor = MaterialTheme.colorScheme.primary,
@@ -345,6 +382,7 @@ fun ListScreen(
         },
         onDelete = { itemToDelete = it },
         onToggleMastered = onToggleMastered,
+        onToggleStarred = onToggleStarred,
         onPlayAudio = onPlayAudio
     )
 

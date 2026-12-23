@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -24,8 +27,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -110,16 +115,31 @@ fun VocabItemRow(
                 )
             }
 
-            if (showReviewCount) {
-                Text(
-                    text = "${item.reviewCount}回",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (item.reviewCount > 0) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.outline
-                    },
-                )
+            if (item.isStarred || showReviewCount) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (item.isStarred) {
+                        Icon(
+                            imageVector = Icons.Rounded.Star,
+                            contentDescription = "スター付き",
+                            tint = starAccentColor(),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    if (showReviewCount) {
+                        Text(
+                            text = "${item.reviewCount}回",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (item.reviewCount > 0) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.outline
+                            },
+                        )
+                    }
+                }
             }
         }
     }
@@ -136,13 +156,21 @@ fun VocabItemDetailSheet(
     onEdit: (VocabItem) -> Unit,
     onDelete: (VocabItem) -> Unit,
     onToggleMastered: (VocabItem, Boolean) -> Unit = { _, _ -> },
+    onToggleStarred: (VocabItem, Boolean) -> Unit = { _, _ -> },
     onPlayAudio: (VocabItem, String) -> Unit = { _, _ -> },
 ) {
     if (item == null) return
 
     var showMenu by remember(item.id) { mutableStateOf(value = false) }
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
         Column(
             modifier = Modifier
                 .padding(horizontal = 16.dp)
@@ -151,7 +179,19 @@ fun VocabItemDetailSheet(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                IconButton(onClick = { onToggleStarred(item, !item.isStarred) }) {
+                    Icon(
+                        imageVector = if (item.isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                        contentDescription = if (item.isStarred) "スターを外す" else "スターを付ける",
+                        tint = if (item.isStarred) {
+                            starAccentColor()
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
                 Box {
                     IconButton(onClick = { showMenu = true }) {
                         Icon(painter = painterResource(R.drawable.ic_more_vert), contentDescription = "メニュー")

@@ -157,6 +157,14 @@ fun MainApp() {
         }
     }
 
+    val toggleItemStarred: (VocabItem, Boolean) -> Unit = { item, isStarred ->
+        val index = allItems.indexOfFirst { it.id == item.id }
+        if (index != -1) {
+            allItems[index] = allItems[index].copy(isStarred = isStarred)
+            DataManager.saveItems(context, allItems)
+        }
+    }
+
     val density = LocalDensity.current
     val slidePx = with(density) { 30.dp.roundToPx() }
     val m3Easing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
@@ -248,6 +256,7 @@ fun MainApp() {
                                 items = currentItems,
                                 onPlayAudio = { item, lang -> audioPlayer.playAudio(item, lang) },
                                 onToggleMastered = toggleItemMastered,
+                                onToggleStarred = toggleItemStarred,
                                 onAddItem = {
                                     editingItem = null
                                     navController.navigate("add_edit")
@@ -318,6 +327,7 @@ fun MainApp() {
                 items = currentItems,
                 onPlayAudio = { item, lang -> audioPlayer.playAudio(item, lang) },
                 onToggleMastered = toggleItemMastered,
+                onToggleStarred = toggleItemStarred,
                 onEditItem = { item ->
                     editingItem = item
                     navController.navigate("add_edit")
@@ -363,6 +373,7 @@ fun MainApp() {
                 },
                 onPlayAudio = { no, lang -> audioPlayer.playAudio(no, lang) },
                 onToggleMastered = toggleItemMastered,
+                onToggleStarred = toggleItemStarred,
                 onCardReviewed = { item ->
                     val itemIndex = allItems.indexOfFirst { it.id == item.id }
                     if (itemIndex != -1) {
